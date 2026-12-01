@@ -20,7 +20,9 @@ Reports:
   * the mutations:tips ratio distribution (informs qc/prune_mutation_sample_ratio.py)
   * with --reference or --terminus: strand asymmetry by replication arm, by
     gene strand (with --annotation), and its spread across annotated clades,
-    ending in a FOLD TEST with a verdict on --fold
+    ending in a FOLD TEST with a verdict on --fold.  --no_replication drops
+    the replication arms, for genomes without a single origin and terminus
+    (eukaryotic chromosomes, which fire many origins)
   * with --reference: the 96-class trinucleotide context spectrum, with
     flanks taken from each mutation's parent genome, normalised by how often
     each trinucleotide occurs, and the count floors a context test needs
@@ -35,6 +37,8 @@ Usage:
     profile_tree.py --input_tree tree.pb.gz
     profile_tree.py --input_tree tree.pb.gz --node_table nodes.tsv
     profile_tree.py --input_tree tree.pb.gz --reference ref.fa --annotation genes.gff3
+    profile_tree.py --input_tree tree.pb.gz --reference ref.fa --annotation genes.gff3 \
+        --no_replication
     profile_tree.py --input_tree tree.pb.gz --reference ref.fa \
         --mask selection_loci.bed,alignment_loci.bed --context_table context.tsv
 """
@@ -84,6 +88,14 @@ def parse_args():
                         help="Replication terminus position (1-based).  Default: the "
                         "maximum of cumulative G-C skew; required for the STRAND "
                         "ASYMMETRY section when --reference is not given")
+    parser.add_argument("--no_replication", action="store_true",
+                        help="Leave replication arms out of the STRAND ASYMMETRY "
+                        "section, for genomes that do not replicate from one "
+                        "origin to one terminus (eukaryotic chromosomes fire many "
+                        "origins, so GC-skew arms there are arbitrary).  The "
+                        "section then splits by gene strand only (with "
+                        "--annotation), and the FOLD TEST has no R column.  "
+                        "Cannot be combined with --origin/--terminus")
     parser.add_argument("--annotation", type=str, default=None,
                         help="GFF3 annotation, optionally gzipped; adds a gene-strand breakdown to the "
                         "STRAND ASYMMETRY section (gene and pseudogene features)")
@@ -118,7 +130,10 @@ def parse_args():
                         "report, which shows both spectra and the FOLD TEST")
     parser.add_argument("--no_context", action="store_true",
                         help="Skip the CONTEXT SPECTRUM section even with --reference")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.no_replication and (args.origin is not None or args.terminus is not None):
+        parser.error("--no_replication cannot be combined with --origin/--terminus")
+    return args
 
 
 def parse_mutation(mutation):
@@ -497,7 +512,9 @@ def main():
     print(f"Indexed {n_nodes} nodes", file=sys.stderr)
 
     # ---- strand-asymmetry setup -------------------------------------------
-    do_strand = args.reference is not None or args.terminus is not None
+    no_rep = args.no_replication
+    do_strand = args.reference is not None or args.terminus is not None \
+        or (no_rep and args.annotation is not None)
     do_context = args.reference is not None and not args.no_context
     origin, terminus, skew_note = args.origin, args.terminus, ""
     gene_strands = None
@@ -515,21 +532,23 @@ def main():
             seq = read_fasta(args.reference)
             if do_context:
                 ref_seq = seq
-            skew_min, skew_max = gc_skew_extremes(seq)
-            if origin is None:
-                origin = skew_min
-                skew_note += " origin from GC skew;"
-            if terminus is None:
-                terminus = skew_max
-                skew_note += " terminus from GC skew;"
+            if not no_rep:
+                skew_min, skew_max = gc_skew_extremes(seq)
+                if origin is None:
+                    origin = skew_min
+                    skew_note += " origin from GC skew;"
+                if terminus is None:
+                    terminus = skew_max
+                    skew_note += " terminus from GC skew;"
             del seq
-        if origin is None:
+        if origin is None and not no_rep:
             origin = 1
         if args.annotation:
             gene_strands = read_gene_strands(args.annotation)
     arm_spectrum = {"leading": [0] * 12, "lagging": [0] * 12}   # forward-strand counts
     gene_spectrum = {k: [0] * 12 for k in ("+ gene", "- gene", "both strands", "intergenic")}
     clade_leading = defaultdict(lambda: [0] * 12)   # leading-strand orientation
+                                                    # (forward with --no_replication)
     clade_arm = defaultdict(lambda: {True: [0] * 12, False: [0] * 12})  # forward, by arm
     cell_spectrum = defaultdict(lambda: [0] * 12)   # forward, by (leading, gene label)
     clade_of = [""] * n_nodes
@@ -575,7 +594,9 @@ def main():
                 cpos.append(pos)
                 ctyp.append(idx)
             if do_strand:
-                leading = forward_is_leading(pos, origin, terminus)
+                # With --no_replication every site counts as one "leading"
+                # arm, so nothing is complemented and the arm terms vanish.
+                leading = True if no_rep else forward_is_leading(pos, origin, terminus)
                 arm_spectrum["leading" if leading else "lagging"][idx] += 1
                 oriented = idx if leading else MUT_INDEX[complement_type(mut_type)]
                 clade_leading[clade_of[i]][oriented] += 1
@@ -762,15 +783,21 @@ def main():
         print("=" * 72, file=out)
         print("STRAND ASYMMETRY  (informs --fold)", file=out)
         print("=" * 72, file=out)
-        print(f"  origin {origin}, terminus {terminus}"
-              + (f"  ({skew_note.strip(' ;')})" if skew_note else ""), file=out)
+        if no_rep:
+            print("  replication arms left out (--no_replication)", file=out)
+        else:
+            print(f"  origin {origin}, terminus {terminus}"
+                  + (f"  ({skew_note.strip(' ;')})" if skew_note else ""), file=out)
         print("  Each pair's log2 ratio compares a mutation type with its", file=out)
         print("  complement, counted on the forward strand.  0 means symmetric.", file=out)
         print(file=out)
-        print_pair_table("forward strand is LEADING (origin -> terminus)",
-                         arm_spectrum["leading"], out)
-        print_pair_table("forward strand is LAGGING",
-                         arm_spectrum["lagging"], out)
+        if no_rep:
+            print_pair_table("forward strand, all sites", arm_spectrum["leading"], out)
+        else:
+            print_pair_table("forward strand is LEADING (origin -> terminus)",
+                             arm_spectrum["leading"], out)
+            print_pair_table("forward strand is LAGGING",
+                             arm_spectrum["lagging"], out)
         print(file=out)
         if gene_strands is not None:
             for key in ("+ gene", "- gene", "intergenic"):
@@ -792,10 +819,15 @@ def main():
         clades = [(c, s) for c, s in clade_leading.items()
                   if sum(s) >= min_clade]
         clades.sort(key=lambda cs: -sum(cs[1]))
-        print("  Per clade, leading-strand orientation (lagging-arm mutations", file=out)
-        print("  complemented), log2(first/second) for each pair.  Mutations are", file=out)
-        print("  assigned to the nearest annotated ancestor, so a parent clade's", file=out)
-        print("  row excludes its annotated subclades; (none) is mutations above", file=out)
+        if no_rep:
+            print("  Per clade, forward strand, log2(first/second) for each pair.", file=out)
+            print("  Mutations are assigned to the nearest annotated ancestor, so a", file=out)
+            print("  parent clade's", end=" ", file=out)
+        else:
+            print("  Per clade, leading-strand orientation (lagging-arm mutations", file=out)
+            print("  complemented), log2(first/second) for each pair.  Mutations are", file=out)
+            print("  assigned to the nearest annotated ancestor, so a parent clade's", file=out)
+        print(("" if no_rep else "  ") + "row excludes its annotated subclades; (none) is mutations above", file=out)
         print(f"  every annotation.  Clades with >= {min_clade} mutations,", file=out)
         print(f"  {min_note}:", file=out)
         print("    clade\tmutations\t" + "\t".join(FOLDED_TYPES), file=out)
@@ -804,7 +836,8 @@ def main():
             print(f"    {c or '(none)'}\t{sum(s)}\t" + "\t".join(vals), file=out)
         if len(clades) >= 2:
             print("  Heterogeneity across those clades (2 x K chi-squared on each", file=out)
-            print("  pair's leading-oriented counts; chi2/df near 1 means the clades", file=out)
+            print(f"  pair's {'forward-strand' if no_rep else 'leading-oriented'} counts; "
+                  "chi2/df near 1 means the clades", file=out)
             print("  agree within sampling noise; spread = max - min log2 ratio, which", file=out)
             print("  includes that noise for the smaller clades):", file=out)
             print("    pair\tchi2\tdf\tchi2/df\tspread\tlowest\thighest", file=out)
@@ -824,22 +857,32 @@ def main():
         print("  FOLD TEST.  Each pair's forward-strand log ratio is split into", file=out)
         print("    F  the part tied to the reference's forward strand itself:", file=out)
         print("       the only part a 12-type test sees and --fold discards", file=out)
-        print("    R  the replication-strand part (positive: excess on leading)", file=out)
+        if not no_rep:
+            print("    R  the replication-strand part (positive: excess on leading)", file=out)
         if gene_strands is not None:
             print("    T  the transcription part (positive: excess on coding strand)", file=out)
-            print("  F, R and T are the mean, arm contrast and gene-strand contrast", file=out)
-            print("  of the four arm x gene-strand cells, so each cancels the others.", file=out)
+            if no_rep:
+                print("  F and T are the mean and half-difference of the + gene and", file=out)
+                print("  - gene cells, so each cancels the other.", file=out)
+            else:
+                print("  F, R and T are the mean, arm contrast and gene-strand contrast", file=out)
+                print("  of the four arm x gene-strand cells, so each cancels the others.", file=out)
+        elif no_rep:
+            print("  F is the whole forward-strand log ratio.", file=out)
         else:
             print("  F and R are the mean and half-difference of the two arms.", file=out)
         print("  A constant F, however significant, is shared by both sides of", file=out)
         print("  every split and changes nothing.  What --fold would lose is F", file=out)
         print("  varying between clades, so the decision rests on its", file=out)
         print("  clade-to-clade dispersion (chi2/df of per-clade F around their", file=out)
-        print("  weighted mean; per-clade F uses arms only, so arm imbalance", file=out)
-        print("  within a clade does not enter).", file=out)
+        if no_rep:
+            print("  weighted mean; per-clade F is the clade's forward-strand ratio).", file=out)
+        else:
+            print("  weighted mean; per-clade F uses arms only, so arm imbalance", file=out)
+            print("  within a clade does not enter).", file=out)
         fold_clades = [c for c, s in clade_leading.items()
                        if sum(s) >= min_clade]
-        hdr = "    pair\tF\tSE\tz\tR"
+        hdr = "    pair\tF\tSE\tz" + ("" if no_rep else "\tR")
         if gene_strands is not None:
             hdr += "\tT"
         hdr += "\tclades\tF chi2/df\tmost extreme clade (F, z)"
@@ -848,7 +891,22 @@ def main():
         worst = 0.0
         worst_z = 0.0
         for label in FOLDED_TYPES:
-            if gene_strands is not None:
+            if no_rep:
+                r_val = None
+                if gene_strands is not None:
+                    cp = log2_ratio_var(cell_spectrum[(True, "+ gene")], label)
+                    cm = log2_ratio_var(cell_spectrum[(True, "- gene")], label)
+                    if cp is None or cm is None:
+                        continue
+                    f_val, f_var = (cp[0] + cm[0]) / 2, (cp[1] + cm[1]) / 4
+                    t_val = (cp[0] - cm[0]) / 2
+                else:
+                    fv = log2_ratio_var(arm_spectrum["leading"], label)
+                    if fv is None:
+                        continue
+                    f_val, f_var = fv
+                    t_val = None
+            elif gene_strands is not None:
                 cells = {(lead, g): log2_ratio_var(cell_spectrum[(lead, g)], label)
                          for lead in (True, False) for g in ("+ gene", "- gene")}
                 if any(v is None for v in cells.values()):
@@ -870,7 +928,10 @@ def main():
                 r_val = (lead[0] - lag[0]) / 2
                 t_val = None
             se = math.sqrt(f_var)
-            per = [(c, forward_component(clade_arm[c], label)) for c in fold_clades]
+            if no_rep:
+                per = [(c, log2_ratio_var(clade_arm[c][True], label)) for c in fold_clades]
+            else:
+                per = [(c, forward_component(clade_arm[c], label)) for c in fold_clades]
             per = [(c, v[0], v[1]) for c, v in per if v is not None]
             if len(per) >= 2:
                 w = [1 / v for _, _, v in per]
@@ -893,7 +954,9 @@ def main():
                 disp_s = f"{disp:.2f}"
             else:
                 disp_s, rng = "-", "-"
-            row = f"    {label}\t{f_val:+.3f}\t{se:.3f}\t{f_val / se:+.1f}\t{r_val:+.3f}"
+            row = f"    {label}\t{f_val:+.3f}\t{se:.3f}\t{f_val / se:+.1f}"
+            if r_val is not None:
+                row += f"\t{r_val:+.3f}"
             if t_val is not None:
                 row += f"\t{t_val:+.3f}"
             row += f"\t{len(per)}\t{disp_s}\t{rng}"
@@ -933,15 +996,21 @@ def main():
                   "match the search.", file=out)
         print(file=out)
         print("  Reading this:", file=out)
-        print("  * A pair whose ratio flips sign between the LEADING and LAGGING arms", file=out)
-        print("    (or between + and - genes) marks a strand-asymmetric process", file=out)
-        print("    that cancels in the GLOBAL SPECTRUM.  Near-equal global pairs do", file=out)
+        if no_rep:
+            print("  * A pair whose ratio flips sign between + and - genes marks a", file=out)
+            print("    strand-asymmetric process", end=" ", file=out)
+        else:
+            print("  * A pair whose ratio flips sign between the LEADING and LAGGING arms", file=out)
+            print("    (or between + and - genes) marks a strand-asymmetric process", file=out)
+        print(("" if no_rep else "    ") + "that cancels in the GLOBAL SPECTRUM.  Near-equal global pairs do", file=out)
         print("    not show that no such process exists.", file=out)
         print("  * spectrumSplits.py counts forward-strand types, so the same", file=out)
         print("    cancellation happens inside every clade whose mutations span both", file=out)
-        print("    arms.  A clade-to-clade difference in this asymmetry is invisible", file=out)
+        print(f"    {'gene strands' if no_rep else 'arms'}.  A clade-to-clade difference "
+              "in this asymmetry is invisible", file=out)
         print("    with or without --fold; unfolding adds degrees of freedom that", file=out)
-        print("    carry mostly noise and arm-imbalance artifacts.", file=out)
+        print("    carry mostly noise" + ("." if no_rep else " and arm-imbalance artifacts."),
+              file=out)
         print("  * Heterogeneity chi-squared is inflated by recurrent sites like any", file=out)
         print("    statistic on this tree; read the spread as the effect size.", file=out)
         print(file=out)

@@ -353,6 +353,12 @@ by about 0.001 per round. [Methods for step 4.](METHODS.md#step-4-re-profile-and
   for an artifact before unfolding. A single-stranded genome is the case
   where not folding is expected.
 
+The replication part of the section assumes one origin and one terminus,
+as in a bacterial chromosome, placed by GC skew unless `--origin` and
+`--terminus` are given. A eukaryotic chromosome fires many origins, so those
+arms are arbitrary there: profile it with `--no_replication`, which keeps
+the gene-strand split and drops the arm tables and the R column.
+
 Don't decide from the global spectrum's complementary pairs (C>T against G>A
 and so on). Strand effects cancel there, so near-equal pairs prove nothing.
 Decide on the masked tree, not earlier: artifacts the mask removes can make
