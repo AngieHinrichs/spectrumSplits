@@ -652,7 +652,7 @@ def main():
     folded = defaultdict(int)
     for i, mut_type in enumerate(MUT_TYPES):
         folded[fold(mut_type)] += global_spectrum[i]
-    print("  6-type, strand-folded (the categories to consider for TB):", file=out)
+    print("  6-type, strand-folded (the categories --fold tests):", file=out)
     min_p_6 = 1.0
     for label in FOLDED_TYPES:
         c = folded.get(label, 0)
@@ -854,12 +854,21 @@ def main():
         print(file=out)
 
         # ---- fold test ------------------------------------------------
+        # T needs genes on both strands; a genome annotated on one strand
+        # only (e.g. a positive-sense RNA virus) has an empty cell for the
+        # other, so T cannot be separated from F there.
+        one_strand = gene_strands is not None and (
+            not sum(gene_spectrum["+ gene"]) or not sum(gene_spectrum["- gene"]))
+        use_genes = gene_strands is not None and not one_strand
         print("  FOLD TEST.  Each pair's forward-strand log ratio is split into", file=out)
         print("    F  the part tied to the reference's forward strand itself:", file=out)
         print("       the only part a 12-type test sees and --fold discards", file=out)
         if not no_rep:
             print("    R  the replication-strand part (positive: excess on leading)", file=out)
-        if gene_strands is not None:
+        if one_strand:
+            print("  Every annotated gene is on one strand, so the transcription", file=out)
+            print("  part cannot be separated from F and is left out.", file=out)
+        if use_genes:
             print("    T  the transcription part (positive: excess on coding strand)", file=out)
             if no_rep:
                 print("  F and T are the mean and half-difference of the + gene and", file=out)
@@ -883,33 +892,38 @@ def main():
         fold_clades = [c for c, s in clade_leading.items()
                        if sum(s) >= min_clade]
         hdr = "    pair\tF\tSE\tz" + ("" if no_rep else "\tR")
-        if gene_strands is not None:
+        if use_genes:
             hdr += "\tT"
         hdr += "\tclades\tF chi2/df\tmost extreme clade (F, z)"
         print(hdr, file=out)
         flagged = []
+        untested = []
+        tested = 0
         worst = 0.0
         worst_z = 0.0
         for label in FOLDED_TYPES:
             if no_rep:
                 r_val = None
-                if gene_strands is not None:
+                if use_genes:
                     cp = log2_ratio_var(cell_spectrum[(True, "+ gene")], label)
                     cm = log2_ratio_var(cell_spectrum[(True, "- gene")], label)
                     if cp is None or cm is None:
+                        untested.append(label)
                         continue
                     f_val, f_var = (cp[0] + cm[0]) / 2, (cp[1] + cm[1]) / 4
                     t_val = (cp[0] - cm[0]) / 2
                 else:
                     fv = log2_ratio_var(arm_spectrum["leading"], label)
                     if fv is None:
+                        untested.append(label)
                         continue
                     f_val, f_var = fv
                     t_val = None
-            elif gene_strands is not None:
+            elif use_genes:
                 cells = {(lead, g): log2_ratio_var(cell_spectrum[(lead, g)], label)
                          for lead in (True, False) for g in ("+ gene", "- gene")}
                 if any(v is None for v in cells.values()):
+                    untested.append(label)
                     continue
                 f_val = sum(v[0] for v in cells.values()) / 4
                 f_var = sum(v[1] for v in cells.values()) / 16
@@ -921,6 +935,7 @@ def main():
                 fc = forward_component({True: arm_spectrum["leading"],
                                         False: arm_spectrum["lagging"]}, label)
                 if fc is None:
+                    untested.append(label)
                     continue
                 f_val, f_var = fc
                 lead = log2_ratio_var(arm_spectrum["leading"], label)
@@ -934,6 +949,7 @@ def main():
                 per = [(c, forward_component(clade_arm[c], label)) for c in fold_clades]
             per = [(c, v[0], v[1]) for c, v in per if v is not None]
             if len(per) >= 2:
+                tested += 1
                 w = [1 / v for _, _, v in per]
                 mean_f = sum(f * wi for (_, f, _), wi in zip(per, w)) / sum(w)
                 disp = sum((f - mean_f) ** 2 / v for _, f, v in per) / (len(per) - 1)
@@ -954,6 +970,7 @@ def main():
                 disp_s = f"{disp:.2f}"
             else:
                 disp_s, rng = "-", "-"
+                untested.append(label)
             row = f"    {label}\t{f_val:+.3f}\t{se:.3f}\t{f_val / se:+.1f}"
             if r_val is not None:
                 row += f"\t{r_val:+.3f}"
@@ -961,10 +978,18 @@ def main():
                 row += f"\t{t_val:+.3f}"
             row += f"\t{len(per)}\t{disp_s}\t{rng}"
             print(row, file=out)
+        if untested:
+            print(f"  Not tested (a mutation type absent from a cell, or under two"
+                  f" clades): {', '.join(untested)}", file=out)
         if len(fold_clades) < 2:
             print("  Verdict: too few clades with annotations to test; decide from", file=out)
             print("  the tables above.", file=out)
             verdict_fold = None
+        elif not flagged and tested < len(FOLDED_TYPES):
+            verdict_fold = None
+            print(f"  Verdict: undecided.  Only {tested} of {len(FOLDED_TYPES)} pairs could be", file=out)
+            print("  tested and none of those varies across clades; decide from the", file=out)
+            print("  per-clade table above for the pairs left out.", file=out)
         elif flagged:
             verdict_fold = False
             print("  Verdict: consider NOT folding.  F varies across clades for:", file=out)
@@ -973,8 +998,10 @@ def main():
                       f"(F {ext[1]:+.3f}, z {ext[2]:+.1f})", file=out)
             print(f"  (limits: --fold_max_dispersion {args.fold_max_dispersion}, "
                   f"--fold_max_z {args.fold_max_z}).", file=out)
-            print("  A forward-strand effect that differs between clades is unusual", file=out)
-            print("  for a double-stranded genome: check that clade's reference and", file=out)
+            print("  For a single-stranded genome this is expected: a mutation and its", file=out)
+            print("  complement are different events, and --fold would merge them.", file=out)
+            print("  For a double-stranded genome a forward-strand effect that differs", file=out)
+            print("  between clades is unusual: check that clade's reference and", file=out)
             print("  alignment for an artifact before relying on it.", file=out)
         else:
             verdict_fold = True
@@ -996,21 +1023,27 @@ def main():
                   "match the search.", file=out)
         print(file=out)
         print("  Reading this:", file=out)
-        if no_rep:
-            print("  * A pair whose ratio flips sign between + and - genes marks a", file=out)
-            print("    strand-asymmetric process", end=" ", file=out)
+        if no_rep and one_strand:
+            print("  * With genes on one strand only, a transcription-strand process", file=out)
+            print("    cannot be told apart from the forward strand itself, and every", file=out)
+            print("    clade sees it the same way.  In a single-stranded genome the", file=out)
+            print("    forward strand is a real strand, not a convention, so F is signal.", file=out)
         else:
-            print("  * A pair whose ratio flips sign between the LEADING and LAGGING arms", file=out)
-            print("    (or between + and - genes) marks a strand-asymmetric process", file=out)
-        print(("" if no_rep else "    ") + "that cancels in the GLOBAL SPECTRUM.  Near-equal global pairs do", file=out)
-        print("    not show that no such process exists.", file=out)
-        print("  * spectrumSplits.py counts forward-strand types, so the same", file=out)
-        print("    cancellation happens inside every clade whose mutations span both", file=out)
-        print(f"    {'gene strands' if no_rep else 'arms'}.  A clade-to-clade difference "
-              "in this asymmetry is invisible", file=out)
-        print("    with or without --fold; unfolding adds degrees of freedom that", file=out)
-        print("    carry mostly noise" + ("." if no_rep else " and arm-imbalance artifacts."),
-              file=out)
+            if no_rep:
+                print("  * A pair whose ratio flips sign between + and - genes marks a", file=out)
+                print("    strand-asymmetric process", end=" ", file=out)
+            else:
+                print("  * A pair whose ratio flips sign between the LEADING and LAGGING arms", file=out)
+                print("    (or between + and - genes) marks a strand-asymmetric process", file=out)
+            print(("" if no_rep else "    ") + "that cancels in the GLOBAL SPECTRUM.  Near-equal global pairs do", file=out)
+            print("    not show that no such process exists.", file=out)
+            print("  * spectrumSplits.py counts forward-strand types, so the same", file=out)
+            print("    cancellation happens inside every clade whose mutations span both", file=out)
+            print(f"    {'gene strands' if no_rep else 'arms'}.  A clade-to-clade difference "
+                  "in this asymmetry is invisible", file=out)
+            print("    with or without --fold; unfolding adds degrees of freedom that", file=out)
+            print("    carry mostly noise" + ("." if no_rep else " and arm-imbalance artifacts."),
+                  file=out)
         print("  * Heterogeneity chi-squared is inflated by recurrent sites like any", file=out)
         print("    statistic on this tree; read the spread as the effect size.", file=out)
         print(file=out)

@@ -352,6 +352,16 @@ by about 0.001 per round. [Methods for step 4.](METHODS.md#step-4-re-profile-and
   For a double-stranded genome, look at that clade's reference and alignment
   for an artifact before unfolding. A single-stranded genome is the case
   where not folding is expected.
+- `Verdict: undecided.` Some pairs couldn't be tested (a mutation type
+  absent from a cell), and none of the rest varied. Decide from the
+  per-clade table above the test for the pairs listed as not tested.
+
+**Single-stranded genomes** (an RNA virus such as SARS-CoV-2): expect
+"consider NOT folding". The forward strand is a real strand there, not a
+convention, so a mutation and its complement (C>U and G>A) are different
+events, and folding would merge them. Profile with `--no_replication`. If
+every annotated gene is on one strand, the test says so, leaves out the
+transcription part, and tests each clade's whole forward-strand ratio.
 
 The replication part of the section assumes one origin and one terminus,
 as in a bacterial chromosome, placed by GC skew unless `--origin` and
