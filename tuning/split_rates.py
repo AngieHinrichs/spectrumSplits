@@ -653,7 +653,17 @@ def passes(r, max_q):
     return r is not None and r["q"] is not None and r["q"] <= max_q
 
 
+def testable(r, max_q):
+    """Enough controls for p, and so q, to reach max_q at all."""
+    return r is not None and r["q"] is not None and \
+        (r.get("ctrl_n") or 0) >= min_controls(max_q)
+
+
 def verdict(a, i, max_q):
+    ### A run that could never reach max_q says nothing: calling it "not
+    ### different" would read as a tested null.
+    if not (testable(a, max_q) and testable(i, max_q)):
+        return "untestable"
     if passes(a, max_q) and passes(i, max_q) and \
             (a["log2_rate"] > 0) == (i["log2_rate"] > 0):
         return "faster" if a["log2_rate"] > 0 else "slower"
@@ -788,7 +798,8 @@ def summarize(all_rows, int_rows, args, comp, out):
                 "slope_S": da["slope_S"], "slope_out": da["slope_out"],
                 "q_slope": da["slope_q"],
                 "date_verdict": dated_verdict(a, args.max_q)})
-    order = {"faster": 0, "slower": 1, "terminal only": 2, "not different": 3}
+    order = {"faster": 0, "slower": 1, "terminal only": 2, "not different": 3,
+             "untestable": 4}
     table.sort(key=lambda t: (order[t["verdict"]], -abs(t["log2_rate"])))
     print("== SUMMARY: rate against sister clades, both runs ==", file=out)
     print(f"verdict at q <= {args.max_q}; classes: own rate differs on both "
@@ -968,6 +979,14 @@ def classify(a, i, args, depth_a=None):
                 f"{fold_text(lr)} (all branches) and {fold_text(i['log2_rate'])} "
                 f"(internal), with nothing to judge it against.")
     v = verdict(a, i, Q)
+    if v == "untestable":
+        return ("untestable",
+                f"on internal branches only {i.get('ctrl_n') or 0} clade"
+                f"{'s' if (i.get('ctrl_n') or 0) != 1 else ''} could be "
+                f"compared, and it takes {need} for p to reach {Q:g}. Its "
+                f"sister-clade ratio is {fold_text(lr)} (all branches) and "
+                f"{fold_text(i['log2_rate'])} (internal), with nothing to "
+                f"judge the internal one against.")
     d = a.get("dated")
     dated_ok = (d is not None and d.get("adj_q") is not None
                 and d["adj_ctrl_n"] >= need)
@@ -1469,6 +1488,11 @@ def selftest():
             "classes": cls}
     check(classify(base, dict(base), A())[0] == "untestable",
           "reading: 3 controls is untestable at q 0.05")
+    check(verdict(base, dict(base), 0.05) == "untestable",
+          "verdict: 3 controls is untestable, not 'not different'")
+    check(classify(dict(base, ctrl_n=100), dict(base), A())[0]
+          == "untestable",
+          "reading: an internal run with 3 controls is untestable")
     a_ = dict(base, ctrl_n=100, ctrl_p=0.001, q=0.01)
     check(classify(a_, dict(base, ctrl_n=100), A())[0] == "terminal only",
           "reading: passes on all branches only is terminal only")

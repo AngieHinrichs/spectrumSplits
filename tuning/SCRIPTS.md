@@ -797,7 +797,10 @@ The report on stdout, in order:
 
 1. Whether the synonymous control looks like chance: how many genes reach
    omnibus p < 0.05, and how many class tests reach p < 0.05, against what
-   chance predicts, with a binomial tail p for the excess.
+   chance predicts, with a binomial tail p for the excess. Under 10 genes
+   that count cannot fail, so each gene's own synonymous omnibus p is read
+   against 0.05 over the genes, and the pooled row's against 0.05; if the
+   permutations cannot reach those, it says CANNOT JUDGE, not passes.
 2. Whether the nonsynonymous hits exceed chance, and with `--control` the
    control genes: a one-sided Fisher test of the list's rate against the
    control's, and the control's pooled shift per class, the baseline a single

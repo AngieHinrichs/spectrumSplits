@@ -1403,6 +1403,11 @@ def robust_line(r, shown):
     return line
 
 
+### Fewer genes than this, and the synonymous check reads each gene's p
+### (Bonferroni) instead of counting genes past 0.05 against chance.
+FEW_GENES = 10
+
+
 def summary_report(main, args, out, internal=None, control=None):
     cls = classes_of(main)
     n_perm = permutations_from(main)
@@ -1428,10 +1433,39 @@ def summary_report(main, args, out, internal=None, control=None):
     if n:
         count_line("synonymous", n, o, t, k, out)
         bad = binom_tail(o, n, 0.05) < 0.01 or binom_tail(k, t, 0.05) < 0.01
-        print("  -> " + ("FAILS: the synonymous hits show more than chance, "
-                         "so the comparison is biased and the nonsynonymous "
-                         "rows cannot be read either."
-                         if bad else "passes: no more than chance."), file=out)
+        unjudged = False
+        if n < FEW_GENES:
+            ### Counting genes past p < 0.05 against chance needs many genes:
+            ### with one, no count can reach 0.01 and a gene at p 1e-4 would
+            ### "pass".  With few (a virus's 11 genes), read each gene's own
+            ### p against 0.05/n, and the pooled ALL row against 0.05.
+            lim = 0.05 / n
+            worst = [r["gene"] for r in genes(main, SYN)
+                     if num(r["omnibus_p"]) < lim]
+            allr = pooled(main, SYN)
+            allp = num(allr.get("omnibus_p")) if allr else None
+            print(f"  only {n} gene{'s' if n != 1 else ''}: too few to count "
+                  f"against chance, so each gene's omnibus p is read against "
+                  f"0.05/{n} = {lim:.2g}"
+                  + (f", and the pooled row's (p {fmt_p(allp)}) against 0.05"
+                     if allp is not None else ""), file=out)
+            if worst:
+                print(f"  synonymous omnibus p below {lim:.2g}: "
+                      f"{', '.join(worst)}", file=out)
+            bad = bad or bool(worst) or (allp is not None and allp < 0.05)
+            unjudged = (not bad and floor is not None and floor >= lim
+                        and (allp is None or floor >= 0.05))
+        if bad:
+            verdict = ("FAILS: the synonymous hits show more than chance, "
+                       "so the comparison is biased and the nonsynonymous "
+                       "rows cannot be read either.")
+        elif unjudged:
+            verdict = (f"CANNOT JUDGE: with {n_perm:,} permutations no p can "
+                       f"fall below {fmt_p(floor)}; rerun with more "
+                       f"--permutations.")
+        else:
+            verdict = "passes: no more than chance."
+        print("  -> " + verdict, file=out)
     else:
         print("  no synonymous rows; run with --effects including "
               "synonymous", file=out)
@@ -1449,6 +1483,11 @@ def summary_report(main, args, out, internal=None, control=None):
         print(f"  list vs control, one-sided Fisher: genes p = "
               f"{fmt_p(fisher_greater(o, n - o, co, cn - co))}, class tests "
               f"p = {fmt_p(fisher_greater(k, t - k, ck, ct - ck))}", file=out)
+        if min(n, cn) < FEW_GENES:
+            print(f"  ({n} list and {cn} control genes are too few for the "
+                  f"genes Fisher test to show anything; compare the pooled "
+                  f"control baseline below with the list's pooled row.)",
+                  file=out)
         for es in (NONSYN, SYN):
             a = pooled(control, es)
             if not a:
@@ -2610,6 +2649,18 @@ def _selftest_summary():
     text = buf.getvalue()
     check("bar is below the smallest p" in text and "g0: omnibus" not in text,
           "0.05 / 60 is not, and nothing clears it")
+    ### One gene, as a virus list can be: its own synonymous p decides.
+    one = [row(NONSYN, "v1", 500, 500, 0.0), row(SYN, "v1", 0, 600, 0.0),
+           row(SYN, "ALL", 500, 500, 0.0)]
+    buf = io.StringIO()
+    summary_report(one, args, buf)
+    check("FAILS" in buf.getvalue() and "too few to count" in buf.getvalue(),
+          "one gene with synonymous p at the floor fails, not passes")
+    one[1] = row(SYN, "v1", 400, 600, 0.0)
+    buf = io.StringIO()
+    summary_report(one, args, buf)
+    check("passes: no more than chance" in buf.getvalue(),
+          "one gene with an unremarkable synonymous p passes")
     check(abs(binom_tail(0, 10, 0.05) - 1.0) < 1e-12
           and abs(fisher_greater(5, 5, 0, 10) - 0.01625) < 1e-4,
           "binomial and Fisher tails")

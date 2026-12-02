@@ -736,7 +736,8 @@ size of the MTBC one.
 
 1. **The synonymous control.** It should look like chance. If more genes
    reach p < 0.05 than chance predicts, the comparison is biased and the
-   nonsynonymous results can't be read either.
+   nonsynonymous results can't be read either. With under 10 genes (a
+   virus's list), each gene's own p is read instead, and the report says so.
 2. **The nonsynonymous hits.** Do they exceed chance, and the control
    genes? The control's pooled shift per class is the baseline a single
    gene's shift is read against.
