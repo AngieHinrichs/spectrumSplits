@@ -306,6 +306,8 @@ def selftest():
     print("ok: the recommended --min_chi rests on the sites quantile, sites "
           "is set against types, and 20 replicates draw a warning")
     _selftest_size()
+    if _selftest_fast():
+        return 1
 
     try:
         from scipy.stats import chi2_contingency
@@ -510,8 +512,16 @@ def scan_subtree(tree, own, ncat, split_root, stop_set, min_mutations):
     return max_chi, max_node, max_below, root_total - max_below
 
 
-def run_search(tree, own, ncat, min_chi, min_mutations, max_splits, log, label):
-    """Greedy split search; returns the list of accepted splits as records."""
+def run_search(tree, own, ncat, min_chi, min_mutations, max_splits, log, label,
+               scan=None):
+    """Greedy split search; returns the list of accepted splits as records.
+
+    scan(split_root, accepted) scores one subtree; by default scan_subtree
+    over `own`.  FastScan.scan gives the same answer much faster."""
+    if scan is None:
+        def scan(split_root, accepted):
+            return scan_subtree(tree, own, ncat, split_root, accepted,
+                                min_mutations)
     accepted = {0}
     finalized = set()
     records = []
@@ -522,8 +532,7 @@ def run_search(tree, own, ncat, min_chi, min_mutations, max_splits, log, label):
         for split_root in sorted(accepted):
             if split_root in finalized:
                 continue
-            chi, node, n_below, n_above = scan_subtree(
-                tree, own, ncat, split_root, accepted, min_mutations)
+            chi, node, n_below, n_above = scan(split_root, accepted)
             if node is not None and chi > min_chi and node not in accepted:
                 new_splits.add(node)
                 records.append({
@@ -555,9 +564,174 @@ def run_search(tree, own, ncat, min_chi, min_mutations, max_splits, log, label):
 # replicate driver
 # --------------------------------------------------------------------------
 
+class FastScan(object):
+    """scan_subtree with numpy, for one tree.
+
+    extract() numbers nodes in preorder, so every subtree is a contiguous
+    index range [v, end[v]).  With P the running sum of the per-node spectra
+    in that order, the spectrum of v's subtree is P[end[v]] - P[v]; an
+    accepted split inside it is taken out by subtracting its own subtree
+    spectrum.  So a whole subtree is scored in a few array operations
+    instead of a Python loop over its nodes.
+
+    The answer is the same as scan_subtree's, to the last bit: the
+    chi-squared arithmetic is done in the same order, and ties go to the
+    node scan_subtree would meet first (it visits a parent before its
+    children, and children in decreasing index order).
+    """
+
+    def __init__(self, tree, ncat, fold_map, max_branch_length, min_mutations):
+        import numpy as np
+        self.np = np
+        n = len(tree.node_ids)
+        endl = list(range(1, n + 1))
+        par = tree.parent
+        for i in range(n - 1, 0, -1):
+            p = par[i]
+            if endl[i] > endl[p]:
+                endl[p] = endl[i]
+        self.end = np.array(endl, dtype=np.int64)
+        del endl
+        counts = np.fromiter((len(t) for t in tree.types), dtype=np.int64,
+                             count=n)
+        self.mut_node = np.repeat(np.arange(n, dtype=np.int64), counts)
+        self.mut_type = np.frombuffer(
+            b"".join(t.tobytes() for t in tree.types), dtype=np.int8)
+        self.mut_pos = np.frombuffer(
+            b"".join(p.tobytes() for p in tree.positions),
+            dtype=np.dtype("i%d" % array("i").itemsize))
+        raw_len = np.frombuffer(tree.raw_len,
+                                dtype=np.dtype("i%d" % array("i").itemsize))
+        self.keep = raw_len[self.mut_node] <= max_branch_length
+        self.fold = (np.array(fold_map, dtype=np.int8)
+                     if fold_map is not None else None)
+        self.n, self.ncat, self.min_mutations = n, ncat, min_mutations
+        self.P = self.T = None
+
+    def load(self, types):
+        """Per-node spectra from one flat array of type indices (aligned
+        with mut_node), as running sums."""
+        np = self.np
+        cat = types if self.fold is None else self.fold[types]
+        node = self.mut_node[self.keep]
+        cat = cat[self.keep].astype(np.int64)
+        own = np.bincount((node + 1) * self.ncat + cat,
+                          minlength=(self.n + 1) * self.ncat)
+        own = own.reshape(self.n + 1, self.ncat)
+        np.cumsum(own, axis=0, out=own)
+        self.P = own
+        self.T = own.sum(axis=1)
+
+    def scan(self, split_root, accepted):
+        np = self.np
+        end, P, T, ncat = self.end, self.P, self.T, self.ncat
+        lo, hi = split_root, int(end[split_root])
+        # accepted splits inside this subtree, outermost only
+        ts = []
+        cur = -1
+        for s in sorted(a for a in accepted if lo < a < hi):
+            if s >= cur:
+                ts.append(s)
+                cur = int(end[s])
+        v = np.arange(lo, hi, dtype=np.int64)
+        ev = end[lo:hi]
+        tot = T[ev] - T[v]
+        if ts:
+            ts = np.array(ts, dtype=np.int64)
+            te = end[ts]
+            Qt = np.concatenate(([0], np.cumsum(T[te] - T[ts])))
+            a = np.searchsorted(ts, v, "left")
+            b = np.searchsorted(ts, ev, "left")
+            tot = tot - (Qt[b] - Qt[a])
+            k = np.searchsorted(ts, v, "right") - 1
+            in_stop = (k >= 0) & (v < te[np.maximum(k, 0)])
+            Q = np.vstack((np.zeros((1, ncat), dtype=P.dtype),
+                           np.cumsum(P[te] - P[ts], axis=0)))
+        else:
+            in_stop = np.zeros(len(v), dtype=bool)
+        root_total = int(tot[0])
+        ok = ~in_stop & (tot >= self.min_mutations) \
+            & (root_total - tot >= self.min_mutations)
+        idx = np.nonzero(ok)[0]
+        if len(idx) == 0:
+            return 0.0, None, 0, root_total
+        c = v[idx]
+        below = P[end[c]] - P[c]
+        root_spec = P[hi] - P[lo]
+        if len(ts):
+            below = below - (Q[b[idx]] - Q[a[idx]])
+            root_spec = root_spec - Q[-1]
+        rb = tot[idx]
+        ra = root_total - rb
+        chi = np.zeros(len(c))
+        with np.errstate(divide="ignore", invalid="ignore"):
+            for j in range(ncat):
+                col = int(root_spec[j])
+                if col == 0:
+                    continue
+                e_b = (rb * col) / root_total
+                e_a = (ra * col) / root_total
+                d_b = below[:, j] - e_b
+                d_a = (col - below[:, j]) - e_a
+                chi += d_b * d_b / e_b + d_a * d_a / e_a
+        chi[(rb <= 0) | (ra <= 0)] = 0.0
+        m = float(chi.max())
+        if not m > 0.0:
+            return 0.0, None, 0, root_total
+        tied = c[chi == m]
+        if len(tied) > 1:
+            # scan_subtree's order: larger end first, then smaller index
+            te_t = end[tied]
+            tied = tied[te_t == te_t.max()]
+        node = int(tied.min())
+        n_below = int(rb[np.searchsorted(c, node)])
+        return m, node, n_below, root_total - n_below
+
+
+def flat_types(tree, fast, rng, mode, modal):
+    """One permuted flat type array, drawing exactly what permute_types and
+    permute_sites draw, so a seed gives the same replicate either way."""
+    np = fast.np
+    if mode == "types":
+        shuffled = fast.mut_type.tolist()
+        rng.shuffle(shuffled)
+        return np.array(shuffled, dtype=np.int8)
+    sites = list(modal.keys())
+    assigned = [modal[p] for p in sites]
+    rng.shuffle(assigned)
+    lookup = np.zeros(max(sites) + 1, dtype=np.int8)
+    lookup[np.array(sites, dtype=np.int64)] = assigned
+    return lookup[fast.mut_pos]
+
+
+### Set before the worker pool forks, so workers share the tree instead of
+### receiving a pickled copy with every replicate.
+_SHARED = {}
+
+
+def fast_replicate(replicate, mode, max_splits):
+    """Score one replicate with FastScan, from the state in _SHARED."""
+    tree, fast, args, modal = (_SHARED[k] for k in
+                               ("tree", "fast", "args", "modal"))
+    if replicate == 0:
+        types = fast.mut_type
+        label = "observed"
+    else:
+        rng = random.Random(args.seed + replicate)
+        types = flat_types(tree, fast, rng, mode, modal)
+        label = f"perm{replicate}"
+    fast.load(types)
+    print(f"Scoring {mode} {label} ...", file=sys.stderr)
+    out = run_search(tree, None, fast.ncat, args.min_chi, args.min_mutations,
+                     max_splits, sys.stderr, label, scan=fast.scan)
+    fast.P = fast.T = None
+    return out
+
+
 def one_replicate(tree, args, ncat, fold_map, modal, replicate, mode,
                   max_splits):
-    """Score one replicate of one null; replicate 0 is the unpermuted tree."""
+    """Score one replicate of one null; replicate 0 is the unpermuted tree.
+    The slow reference implementation; main() uses fast_replicate."""
     if replicate == 0:
         types = tree.types
         label = "observed"
@@ -1126,6 +1300,83 @@ def _selftest_size():
 
 
 
+def _selftest_fast():
+    """FastScan must pick the same splits as scan_subtree, cascade and all."""
+    try:
+        import numpy  # noqa: F401
+    except ImportError:
+        print("note: numpy not importable; skipped the fast-scan comparison")
+        return 0
+
+    class N(object):
+        def __init__(self, nid):
+            self.id, self.children, self.mutations = nid, [], []
+
+    import types as _types
+    rng = random.Random(7)
+    bases = "ACGT"
+    checked = 0
+    for trial in range(12):
+        n = rng.randint(200, 900)
+        nodes = [N(f"n{i}") for i in range(n)]
+        for i in range(1, n):
+            # bias toward recent parents for depth; some zero-mutation nodes
+            p = rng.randint(max(0, i - 30), i - 1) if rng.random() < 0.7 \
+                else rng.randint(0, i - 1)
+            nodes[p].children.append(nodes[i])
+        skew = rng.sample(range(n), 5)
+        for i, nd in enumerate(nodes):
+            k = rng.choice([0, 0, 1, 2, 3, 5, 8])
+            for _ in range(k):
+                a = rng.choice(bases)
+                b = rng.choice([x for x in bases if x != a])
+                if i in skew:
+                    a, b = "C", "T"
+                nd.mutations.append(f"{a}{rng.randint(1, 60)}{b}")
+        tree = extract(nodes[0])
+        modal = site_modal_types(tree)
+        for fold in (False, True):
+            fold_map = folded_index()[0] if fold else None
+            ncat = 6 if fold else 12
+            for mode in ("types", "sites"):
+                args = _types.SimpleNamespace(
+                    seed=trial, min_chi=1.0, min_mutations=rng.choice([5, 20, 40]),
+                    max_branch_length=rng.choice([6, 100000]))
+                fast = FastScan(tree, ncat, fold_map, args.max_branch_length,
+                                args.min_mutations)
+                _SHARED.update(tree=tree, fast=fast, args=args, modal=modal)
+                import io
+                for r in (0, 1, 2):
+                    if r == 0:
+                        tys = tree.types
+                    else:
+                        rr = random.Random(args.seed + r)
+                        tys = permute_types(tree, rr) if mode == "types" \
+                            else permute_sites(tree, rr, modal)
+                    own = own_spectra(tree, tys, ncat, fold_map,
+                                      args.max_branch_length)
+                    slow = run_search(tree, own, ncat, 1.0, args.min_mutations,
+                                      25, io.StringIO(), "x")
+                    if r == 0:
+                        ft = fast.mut_type
+                    else:
+                        ft = flat_types(tree, fast, random.Random(args.seed + r),
+                                        mode, modal)
+                    fast.load(ft)
+                    quick = run_search(tree, None, ncat, 1.0, args.min_mutations,
+                                       25, io.StringIO(), "x", scan=fast.scan)
+                    if slow != quick:
+                        print(f"FAIL fast scan: trial {trial} fold {fold} "
+                              f"{mode} replicate {r}\n slow {slow}\n fast "
+                              f"{quick}", file=sys.stderr)
+                        return 1
+                    checked += 1
+    _SHARED.clear()
+    print(f"ok: the numpy scan picks the same splits, chi-squared and counts "
+          f"as the reference scan in {checked} searches")
+    return 0
+
+
 def main(argv=None):
     args = parse_args(argv)
 
@@ -1168,6 +1419,10 @@ def main(argv=None):
     if modal is not None:
         print(f"Site-level null over {len(modal)} distinct sites", file=sys.stderr)
 
+    fast = FastScan(tree, ncat, fold_map, args.max_branch_length,
+                    args.min_mutations)
+    _SHARED.update(tree=tree, fast=fast, args=args, modal=modal)
+
     ### Replicate 0 is the unpermuted tree, scored through the same code.
     replicates = list(range(0, args.replicates + 1))
     use_fork = args.nthreads > 1
@@ -1188,16 +1443,13 @@ def main(argv=None):
             depth = 1 if mode == "types" else args.max_splits
             results = []
             if pool is not None:
-                jobs = [pool.apply_async(one_replicate,
-                                         (tree, args, ncat, fold_map, modal,
-                                          r, mode, depth))
+                jobs = [pool.apply_async(fast_replicate, (r, mode, depth))
                         for r in replicates]
                 for job in jobs:
                     results.extend(job.get())
             else:
                 for r in replicates:
-                    results.extend(one_replicate(tree, args, ncat, fold_map,
-                                                 modal, r, mode, depth))
+                    results.extend(fast_replicate(r, mode, depth))
             records[mode] = results
             name = "types" if mode == "types" else \
                 ("sites_cascade" if depth > 1 else "sites")

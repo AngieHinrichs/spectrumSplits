@@ -332,7 +332,13 @@ Other options:
   paired, and a deeper `--max_splits` run's iteration-1 rows are identical to
   a shallower one's.
 - `--nthreads` runs replicates concurrently where `fork` is available, and falls
-  back to serial otherwise.
+  back to serial otherwise.  Workers share the extracted tree; each also holds
+  the running spectra of the replicate it is scoring, about 1 GB per 10 million
+  nodes at 12 types.  The search uses numpy: every subtree is a contiguous
+  range of the preorder-numbered nodes, so a subtree's spectrum is a
+  difference of running sums.  It picks the same splits as a node-by-node
+  scan (`--selftest` checks this); 100 replicates on the 10-million-node
+  SARS-CoV-2 tree take about 3 minutes with 8 threads.
 - `--prefix` (default `null`) names the per-split TSVs: `null_types.tsv` and
   `null_sites_cascade.tsv` (`null_sites.tsv` with `--max_splits 1`), one row
   per split scored per replicate. Step 10's `split_confidence.py --null`
