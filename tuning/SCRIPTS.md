@@ -150,6 +150,19 @@ are handled (codon numbering runs from the feature's `end` downwards and bases
 are reverse-complemented) — `--selftest` checks that arithmetic on both strands,
 and it is worth running once.
 
+A CDS written as several rows sharing one ID is numbered as one protein:
+SARS-CoV-2's ORF1ab is 266-13468 then 13468-21555 (a −1 ribosomal
+frameshift), so C14408T is P4715L, not codon 314 of a second row. Mature
+peptides (`mature_protein_region_of_CDS`, GenBank `mat_peptide`) are named
+features, from an `nspN` in their product or note, else their product: a
+site in one gets a `peptide` column (`nsp12:P323L`), and `nsp12` works as a
+name in `--regions`, `--highlight` and gene lists. Where CDSs overlap
+(ORF7a/ORF7b, or pp1a and pp1ab over the frameshift) the main columns give
+one and `other_cds` gives the others' effects. UTR and stem-loop features
+are reported as such rather than as the nearest gene's promoter; a site
+between two annotated features can still read as a "promoter", so for a
+virus read `--flank` (default 200) as "upstream".
+
 **Build mask regions.** Masking a top-N list of individual sites does not
 converge: mask `rpoB` codon 445 position 1 and position 2 of the same codon
 surfaces in the next profile. Mask the locus instead:
@@ -849,6 +862,14 @@ intervals, or if its product matches `--exclude_product`. The output is a
 gene list of locus tags, each with a comment naming the gene it was matched
 to. `--seed` (default 1) makes the draw reproducible. `--selftest` checks the
 exclusions, the length window, the fallback and the seed.
+
+Mature peptides are drawn like genes (an nsp can control for nsp12), but a
+gene and a peptide inside it are never target and control together, and
+never two controls together. A gene with several CDSs counts its longest
+protein (ORF1ab: 21,291 bp, not its first row's 13,203). On a small genome
+the pool runs out: every name that did not resolve, every gene left short of
+`--per_gene`, and every control outside `--tolerance` is listed on stderr
+and as a `# WARNING` line in the list, and an empty draw exits 1.
 
 ### `plot_gene_hits.py`
 

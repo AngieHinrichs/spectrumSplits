@@ -648,7 +648,7 @@ def write_hits_tsv(res, path):
 BRANCH_HEADER = ["position", "count", "mutation", "context", "feature_type",
                  "gene", "locus_tag", "strand", "codon", "codon_pos",
                  "ref_codon", "ref_aa", "aa_change", "distance", "product",
-                 "highlight"]
+                 "highlight", "peptide", "other_cds"]
 
 
 def load_reference(args):

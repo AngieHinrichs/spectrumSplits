@@ -88,8 +88,17 @@ COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A", "N": "N"}
 # several overlapping features.  NCBI GFF3 types a locus with no CDS as
 # "pseudogene" (GenBank instead marks a gene /pseudo, which "gene" covers);
 # leaving it out would report a site inside one as intergenic.
-TYPE_PRIORITY = ["CDS", "rRNA", "tRNA", "ncRNA", "tmRNA", "misc_RNA", "gene",
-                 "pseudogene"]
+### Mature peptides: the proteins a polyprotein is cleaved into, as in RNA
+### viruses (SARS-CoV-2's nsp1-16 inside ORF1ab).  They are named
+### sub-features of a CDS: a site in one is still translated in its parent
+### CDS's frame, and also numbered within the peptide.
+MATURE_TYPES = ("mature_protein_region_of_CDS", "mat_peptide")
+### Untranslated parts of a gene-dense genome, reported as what they are
+### instead of as the nearest gene's "promoter".
+UTR_TYPES = ("five_prime_UTR", "three_prime_UTR", "5'UTR", "3'UTR", "UTR",
+             "stem_loop")
+TYPE_PRIORITY = (["CDS", "rRNA", "tRNA", "ncRNA", "tmRNA", "misc_RNA", "gene",
+                  "pseudogene"] + list(MATURE_TYPES) + list(UTR_TYPES))
 
 ### Feature types that describe the sequence itself rather than anything on it.
 ### NCBI GFF3 opens each record with a "region" line spanning the whole
@@ -202,10 +211,11 @@ def smart_open(path):
 
 class Feature(object):
     __slots__ = ("seqid", "ftype", "start", "end", "strand", "gene", "locus_tag",
-                 "product", "aliases")
+                 "product", "aliases", "fid", "parent", "offset", "segments",
+                 "cds", "aa_start")
 
     def __init__(self, seqid, ftype, start, end, strand, gene, locus_tag, product,
-                 aliases=()):
+                 aliases=(), fid=None, parent=None):
         self.seqid = seqid
         self.ftype = ftype
         self.start = start          # 1-based inclusive
@@ -220,6 +230,19 @@ class Feature(object):
         ### would look a gene up by, so a name request is matched against all
         ### of them rather than just the two displayed.
         self.aliases = tuple(a for a in aliases if a)
+        ### A CDS can be several rows sharing one ID: introns, or a
+        ### ribosomal frameshift (SARS-CoV-2 ORF1ab is 266-13468 then
+        ### 13468-21555).  link_coding() sets, per row, `offset` (coding
+        ### bases in the rows before it, in translation order) and
+        ### `segments` (all rows of the CDS), so codons are numbered through
+        ### the whole protein.  A mature peptide row gets `cds`, the parent
+        ### CDS row containing it, and `aa_start`, its first codon there.
+        self.fid = fid
+        self.parent = parent
+        self.offset = 0
+        self.segments = None
+        self.cds = None
+        self.aa_start = None
 
     def names(self):
         """Every name this feature can be requested by, lowercased."""
@@ -278,6 +301,15 @@ def parse_gff3(path, seqid_filter=None):
                     continue
                 k, v = field.split("=", 1)
                 kv[k.strip()] = unescape_gff(v.strip())
+            if ftype in MATURE_TYPES:
+                name = peptide_name(kv.get("product"), kv.get("Note"),
+                                    kv.get("gene") or kv.get("Name"))
+                features.append(Feature(seqid, ftype, start_i, end_i,
+                                        -1 if strand == "-" else 1,
+                                        name, None, kv.get("product"),
+                                        [name, kv.get("product")],
+                                        kv.get("ID"), kv.get("Parent")))
+                continue
             gene = kv.get("gene") or kv.get("Name") or kv.get("gene_synonym")
             locus_tag = kv.get("locus_tag") or kv.get("old_locus_tag")
             ### gene_synonym is a comma-separated list, and NCBI puts the name
@@ -293,8 +325,85 @@ def parse_gff3(path, seqid_filter=None):
             features.append(Feature(seqid, ftype, start_i, end_i,
                                     -1 if strand == "-" else 1,
                                     gene, locus_tag, kv.get("product"),
-                                    aliases))
-    return share_locus_names(features)
+                                    aliases, kv.get("ID")))
+    return link_coding(share_locus_names(features))
+
+
+NSP_RE = re.compile(r"^(nsp\d+)(?![0-9])", re.IGNORECASE)
+
+
+def peptide_name(product, note, gene):
+    """Display name for a mature peptide.
+
+    NCBI names SARS-CoV-2's nsps inconsistently: nsp2 has product=nsp2, but
+    nsp12 has product=RNA-dependent RNA polymerase and Note=nsp12; NiRAN...
+    So take an nspN from the product or from the start of any Note clause,
+    else the gene/Name, else the product.  The product stays an alias.
+    """
+    for text in [product or ""] + (note or "").split(";"):
+        m = NSP_RE.match(text.strip())
+        if m:
+            return m.group(1).lower()
+    return gene or product or None
+
+
+def link_coding(features):
+    """Number codons through multi-row CDSs and attach mature peptides.
+
+    Sets offset/segments on every CDS row (see Feature), and cds/aa_start on
+    every mature peptide row.  A peptide's parent is its Parent CDS when the
+    annotation gives one, else the longest CDS containing it.  Peptides that
+    repeat another of the same name and coordinates (SARS-CoV-2 lists nsp1-10
+    under both pp1a and pp1ab) are dropped.
+    """
+    groups = defaultdict(list)
+    for f in features:
+        if f.ftype == "CDS":
+            groups[(f.seqid, f.fid if f.fid else id(f))].append(f)
+    for segs in groups.values():
+        segs.sort(key=lambda f: f.start if f.strand > 0 else -f.end)
+        off = 0
+        for seg in segs:
+            seg.offset = off
+            seg.segments = tuple(segs)
+            off += seg.end - seg.start + 1
+
+    def cds_length(segs):
+        return sum(x.end - x.start + 1 for x in segs)
+
+    peptides = defaultdict(list)
+    out = []
+    for f in features:
+        if f.ftype in MATURE_TYPES:
+            peptides[(f.seqid, f.fid if f.fid else id(f))].append(f)
+        else:
+            out.append(f)
+    seen = set()
+    for (seqid, _fid), segs in peptides.items():
+        segs.sort(key=lambda f: f.start if f.strand > 0 else -f.end)
+        key = (seqid, segs[0].gene, tuple((x.start, x.end) for x in segs))
+        if key in seen:
+            continue
+        seen.add(key)
+        parent = groups.get((seqid, segs[0].parent)) if segs[0].parent else None
+        if parent is None:
+            inside = [g for (sq, _), g in groups.items() if sq == seqid
+                      and g[0].strand == segs[0].strand
+                      and all(any(c.start <= x.start and x.end <= c.end
+                                  for c in g) for x in segs)]
+            parent = max(inside, key=cds_length) if inside else None
+        for x in segs:
+            if parent:
+                x.cds = next((c for c in parent
+                              if c.start <= x.start and x.end <= c.end), None)
+        first = segs[0]
+        if first.cds is not None:
+            pos = first.start if first.strand > 0 else first.end
+            n, _cp, _b = codon_for(first.cds, pos, None)
+            for x in segs:
+                x.aa_start = n
+        out.extend(segs)
+    return out
 
 
 def share_locus_names(features):
@@ -340,20 +449,32 @@ def parse_genbank(path, seqid_filter=None):
         ftype, loc, quals = cur
         if ftype not in TYPE_PRIORITY and ftype not in LANDMARK_TYPES:
             return
-        m = GB_LOC.search(loc)
-        if not m:
+        ranges = [(int(m.group(2)), int(m.group(3)))
+                  for m in GB_LOC.finditer(loc)]
+        if not ranges:
             return
-        strand = -1 if (m.group(1) or "join" in loc and "complement" in loc) else 1
-        start_i, end_i = int(m.group(2)), int(m.group(3))
+        strand = -1 if "complement" in loc else 1
         if seqid_filter and seqid and seqid != seqid_filter:
+            return
+        ### A join() is one feature in several rows sharing an ID, as GFF3
+        ### writes it, so link_coding() numbers codons across the rows.
+        fid = f"gb{len(features)}" if len(ranges) > 1 else None
+        if ftype in MATURE_TYPES:
+            name = peptide_name(quals.get("product"), quals.get("note"),
+                                quals.get("gene"))
+            for start_i, end_i in ranges:
+                features.append(Feature(seqid, ftype, start_i, end_i, strand,
+                                        name, None, quals.get("product"),
+                                        [name, quals.get("product")], fid))
             return
         aliases = [quals.get("gene"), quals.get("locus_tag"),
                    quals.get("old_locus_tag")]
         if quals.get("gene_synonym"):
             aliases.extend(p.strip() for p in quals["gene_synonym"].split(";"))
-        features.append(Feature(seqid, ftype, start_i, end_i, strand,
-                                quals.get("gene"), quals.get("locus_tag"),
-                                quals.get("product"), aliases))
+        for start_i, end_i in ranges:
+            features.append(Feature(seqid, ftype, start_i, end_i, strand,
+                                    quals.get("gene"), quals.get("locus_tag"),
+                                    quals.get("product"), aliases, fid))
 
     with smart_open(path) as fh:
         for line in fh:
@@ -389,7 +510,7 @@ def parse_genbank(path, seqid_filter=None):
                 elif stripped and not cur[2]:
                     cur[1] += stripped
     flush(cur)
-    return share_locus_names(features)
+    return link_coding(share_locus_names(features))
 
 
 def load_annotation(path, seqid_filter=None):
@@ -472,28 +593,48 @@ class FeatureIndex(object):
 def codon_for(feature, pos, seq):
     """Codon number, position in codon, and the codon bases for a CDS hit.
 
-    Forward strand: codon n covers start+3(n-1) .. start+3(n-1)+2.
-    Reverse strand: translation runs from `end` downwards, so codon n covers
-    end-3(n-1) down to end-3(n-1)-2, and the bases are reverse complemented.
+    Numbering runs through all rows of a multi-row CDS (Feature.offset), so
+    a frameshifted or spliced protein is numbered as one protein; a codon
+    may take its bases from two rows.  Forward strand: coding base k is
+    start + k within its row; reverse strand: end - k, reverse complemented.
+    A mature peptide is translated in its parent CDS row's frame and
+    numbered from its own first codon.  Returns (None, None, None) for a
+    peptide with no parent CDS.
     """
+    if feature.ftype in MATURE_TYPES:
+        if feature.cds is None:
+            return None, None, None
+        n, cp, bases = codon_for(feature.cds, pos, seq)
+        return n - feature.aa_start + 1, cp, bases
     if feature.strand > 0:
-        off = pos - feature.start
-        codon_no = off // 3 + 1
-        codon_pos = off % 3 + 1
-        c_start = feature.start + 3 * (codon_no - 1)
-        bases = None
-        if seq is not None and 1 <= c_start and c_start + 2 <= len(seq):
-            bases = seq[c_start - 1:c_start + 2]
+        off = feature.offset + pos - feature.start
     else:
-        off = feature.end - pos
-        codon_no = off // 3 + 1
-        codon_pos = off % 3 + 1
-        c_end = feature.end - 3 * (codon_no - 1)
-        bases = None
-        if seq is not None and c_end - 2 >= 1 and c_end <= len(seq):
-            fwd = seq[c_end - 3:c_end]
-            bases = "".join(COMPLEMENT.get(b, "N") for b in reversed(fwd))
+        off = feature.offset + feature.end - pos
+    codon_no = off // 3 + 1
+    codon_pos = off % 3 + 1
+    bases = None
+    if seq is not None:
+        segs = feature.segments or (feature,)
+        out = []
+        for k in range(3 * (codon_no - 1), 3 * codon_no):
+            g = _coding_to_genome(segs, k)
+            if g is None or not 1 <= g <= len(seq):
+                out = None
+                break
+            b = seq[g - 1]
+            out.append(b if feature.strand > 0 else COMPLEMENT.get(b, "N"))
+        bases = "".join(out) if out else None
     return codon_no, codon_pos, bases
+
+
+def _coding_to_genome(segs, k):
+    """Genome position of 0-based coding base k of a CDS's rows, or None."""
+    for seg in segs:
+        n = seg.end - seg.start + 1
+        if seg.offset <= k < seg.offset + n:
+            return seg.start + (k - seg.offset) if seg.strand > 0 \
+                else seg.end - (k - seg.offset)
+    return None
 
 
 def substitute(codon, codon_pos, alt_base, strand):
@@ -660,8 +801,10 @@ def mask_gap(intervals, starts, pos):
 ### PPE47 in NC_000962.3); without it those names report NOT FOUND although
 ### the annotation carries them, and name patterns such as '^(PE|PPE)' skip
 ### them.
+### Mature peptides are maskable and requestable by name (nsp12); they lie
+### inside their CDS, so masking one never reaches past its gene.
 MASKABLE_TYPES = ("CDS", "rRNA", "tRNA", "ncRNA", "tmRNA", "misc_RNA", "gene",
-                  "pseudogene")
+                  "pseudogene") + MATURE_TYPES
 
 
 def features_matching(features, pattern, on_product=False):
@@ -996,6 +1139,66 @@ def selftest():
         print("ok: --near_mask distances to masked intervals")
     failures += near_failures
 
+    # ---- multi-row CDS (ribosomal frameshift) and mature peptides --------
+    ### CDS c1 is 1-12 then 12-21: base 12 is read twice, as SARS-CoV-2's
+    ### 13468 is.  Peptide nsp2 (12-21) is listed twice, under c1 and c2, as
+    ### NCBI lists nsp1-10 under both pp1a and pp1ab.  CDS g2 overlaps c1.
+    import tempfile
+    fs_failures = 0
+    gff = "\n".join("\t".join(r) for r in [
+        ("t", ".", "CDS", "1", "12", ".", "+", "0", "ID=c1;gene=orfA;locus_tag=T1"),
+        ("t", ".", "CDS", "12", "21", ".", "+", "0", "ID=c1;gene=orfA;locus_tag=T1"),
+        ("t", ".", "mature_protein_region_of_CDS", "12", "21", ".", "+", ".",
+         "ID=p1;Parent=c1;product=RNA-dependent RNA polymerase;Note=nsp2%3B x"),
+        ("t", ".", "mature_protein_region_of_CDS", "12", "21", ".", "+", ".",
+         "ID=p2;Parent=c1;product=nsp2"),
+        ("t", ".", "CDS", "19", "27", ".", "+", "0", "ID=c2;gene=orfB;locus_tag=T2"),
+        ("t", ".", "five_prime_UTR", "28", "30", ".", "+", ".", "ID=u1"),
+    ]) + "\n"
+    with tempfile.NamedTemporaryFile("w", suffix=".gff3", delete=False) as tf:
+        tf.write(gff)
+    try:
+        feats = parse_gff3(tf.name)
+    finally:
+        os.unlink(tf.name)
+    fseq = "ATGAAACCCGGGTTTCCCAAAGGGTTTCC"[:30].ljust(30, "A")
+    rows = [f for f in feats if f.ftype == "CDS" and f.gene == "orfA"]
+    peps = [f for f in feats if f.ftype in MATURE_TYPES]
+    row2 = max(rows, key=lambda f: f.start)
+    got = codon_for(row2, 15, fseq)
+    if got != (6, 1, fseq[14:17]):
+        print(f"FAIL: codon after the frameshift: {got}")
+        fs_failures += 1
+    if len(peps) != 1 or peps[0].gene != "nsp2" or peps[0].aa_start != 5:
+        print(f"FAIL: one nsp2 peptide from codon 5: "
+              f"{[(p.gene, p.aa_start) for p in peps]}")
+        fs_failures += 1
+    elif codon_for(peps[0], 15, fseq)[0] != 2:
+        print("FAIL: nsp2 numbers site 15 as its codon 2")
+        fs_failures += 1
+    hdr = ["position", "mutation", "gene", "codon", "aa_change", "peptide",
+           "other_cds", "context", "highlight"]
+    findex = FeatureIndex(feats)
+    row, _k, _l, hl = annotate_site(20, None, "A20G", findex, fseq, hdr,
+                                    highlight_names={"orfb": "orfB"})
+    if row["gene"] != "orfB" or "orfA" not in row["other_cds"] \
+            or hl != ("orfB", True):
+        print(f"FAIL: overlap reports the highlighted CDS first and the other "
+              f"in other_cds: {row['gene']} / {row['other_cds']} / {hl}")
+        fs_failures += 1
+    row, _k, _l, _hl = annotate_site(15, None, "T15C", findex, fseq, hdr)
+    if row["codon"] != 6 or not row["peptide"].startswith("nsp2:"):
+        print(f"FAIL: site 15 is orfA codon 6, nsp2 codon 2: "
+              f"{row['codon']} {row['peptide']}")
+        fs_failures += 1
+    row, _k, _l, _hl = annotate_site(29, None, "A29G", findex, fseq, hdr)
+    if row["context"] != "five_prime_UTR":
+        print(f"FAIL: a UTR site is reported as {row['context']}")
+        fs_failures += 1
+    if fs_failures == 0:
+        print("ok: frameshifted CDS, mature peptides, overlapping CDSs, UTRs")
+    failures += fs_failures
+
     print("FAILED" if failures else "all self-tests passed")
     return 1 if failures else 0
 
@@ -1018,13 +1221,31 @@ def annotate_site(pos, count, mutation, index, seq, header, flank=200,
     hl = None
     hits = index.at(pos)
     coding = [f for f in hits if f.ftype == "CDS"]
+    peptides = [f for f in hits if f.ftype in MATURE_TYPES and f.cds is not None]
     rna = [f for f in hits if f.ftype in ("rRNA", "tRNA", "ncRNA", "tmRNA", "misc_RNA")]
     row = {k: "" for k in header}
     row["position"] = pos
     row["count"] = count if count is not None else ""
     row["mutation"] = mutation or ""
 
+    def wanted(feat):
+        return bool(highlight_names) and bool(feat.names() & set(highlight_names))
+
     if coding:
+        ### Overlapping CDSs (ORF7a/ORF7b; pp1a and pp1ab in ORF1ab) each
+        ### give an effect.  The first column set describes one: a CDS that
+        ### is highlighted, or carries a highlighted peptide, else the
+        ### longest protein.  The others go to other_cds when they differ.
+        def group(c):
+            return c.segments or (c,)
+
+        def peps_of(c):
+            return [x for x in peptides if x.cds in group(c)]
+
+        def prot_len(c):
+            return sum(x.end - x.start + 1 for x in group(c))
+        coding.sort(key=lambda c: (not (wanted(c) or any(wanted(x) for x in peps_of(c))),
+                                   -prot_len(c)))
         f = coding[0]
         kind, label = "coding", f.label()
         codon_no, codon_pos, bases = codon_for(f, pos, seq)
@@ -1054,6 +1275,28 @@ def annotate_site(pos, count, mutation, index, seq, header, flank=200,
                     new = translate(substitute(bases, codon_pos, alt, f.strand))
                     opts.append(f"{ref_genomic}>{alt}:{ref_aa}{codon_no}{new}")
                 row["aa_change"] = ";".join(opts)
+
+        def change(feat):
+            n, cp, b = codon_for(feat, pos, seq)
+            ra = translate(b)
+            if not (b and ra and mutation):
+                return f"codon {n}"
+            alt = MUT_RE.match(mutation).group(3).upper()
+            return f"{ra}{n}{translate(substitute(b, cp, alt, feat.strand))}"
+        row["peptide"] = ",".join(f"{x.label()}:{change(x)}" for x in peps_of(f))
+        main = change(f)
+        others = []
+        for c in coding[1:]:
+            text = f"{c.label()}:{change(c)}"
+            extra = [f"{x.label()}:{change(x)}" for x in peps_of(c)
+                     if x not in peps_of(f)]
+            same = c.label() == f.label() and change(c) == main
+            if same and not extra:
+                continue
+            item = ",".join(([] if same else [text]) + extra)
+            if item not in others:
+                others.append(item)
+        row["other_cds"] = ";".join(others)
     elif rna:
         f = rna[0]
         kind, label = "rna", f.label()
@@ -1068,7 +1311,8 @@ def annotate_site(pos, count, mutation, index, seq, header, flank=200,
         })
     elif hits:
         f = hits[0]
-        kind, label = "feature", f.label()
+        kind, label = "feature", (f.label() if f.gene or f.locus_tag
+                                  else f.ftype)
         row.update({
             "context": f.ftype, "feature_type": f.ftype, "gene": f.gene or "",
             "locus_tag": f.locus_tag or "",
@@ -1093,6 +1337,11 @@ def annotate_site(pos, count, mutation, index, seq, header, flank=200,
                           if context == "promoter" else ""),
             "product": f.product or "",
         })
+    if highlight_names and hits:
+        ### Inside annotation: any feature here can carry the highlighted
+        ### name -- the reported CDS, an nsp inside it, an overlapping
+        ### CDS, or the gene line.
+        f = next((x for x in [f] + peptides + hits if wanted(x)), f)
     if highlight_names and f is not None:
         ### Report the requested name, not the annotation's display
         ### name, so a hit on a synonym says which name matched.
@@ -1221,7 +1470,7 @@ def main():
         header = ["position", "count", "mutation", "context", "feature_type",
                   "gene", "locus_tag", "strand", "codon", "codon_pos",
                   "ref_codon", "ref_aa", "aa_change", "distance", "product",
-                  "highlight"]
+                  "highlight", "peptide", "other_cds"]
         if near_ivs is not None:
             header += ["mask_gap", "mask_interval"]
         out.write("\t".join(header) + "\n")

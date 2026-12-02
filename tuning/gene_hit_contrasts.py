@@ -196,7 +196,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ### codon arithmetic and the chi-squared cannot drift from the other tools.
 from permutation_null import (MUT_TYPES, chi2_2xk, extract, folded_index,
                               own_spectra)
-from annotate_sites import (codon_for, load_annotation, load_fasta,
+from annotate_sites import (MATURE_TYPES, _coding_to_genome, codon_for,
+                            load_annotation, load_fasta,
                             resolve_region_names, smart_open, translate)
 
 DNA_COMPLEMENT = {"A": "T", "C": "G", "G": "C", "T": "A"}
@@ -334,27 +335,42 @@ def cds_index_for(features, names):
     ada, if a list gives both).  Counting it twice would make
     every hit two events, so each CDS belongs to the first name that claims it.
     """
+    ### A mature peptide (nsp12) is tested over its own span, translated in
+    ### its parent CDS row.  One name can cover several CDS rows -- ORF1ab is
+    ### pp1ab in two rows plus pp1a, overlapping over 266-13483 -- so each
+    ### position keeps ONE row per name, the longest protein's; otherwise a
+    ### mutation there would be two hits of the same gene.
     matched, missing = resolve_region_names(features, names)
     owner = {}
     aliases = []
     no_cds = []
     for name in names:
-        cds = [f for f in matched.get(name, []) if f.ftype == "CDS"]
-        if name in matched and not cds:
+        feats = matched.get(name, [])
+        spans = [(("cds", f.start, f.end, f.strand), f, f.start, f.end)
+                 for f in feats if f.ftype == "CDS"]
+        spans += [(("pep", f.start, f.end, f.strand), f.cds, f.start, f.end)
+                  for f in feats
+                  if f.ftype in MATURE_TYPES and f.cds is not None]
+        if name in matched and not spans:
             no_cds.append(name)
-        for f in cds:
-            key = (f.start, f.end, f.strand)
+        for key, f, lo, hi in spans:
             if key in owner:
                 if owner[key][0] != name:
                     aliases.append((name, owner[key][0]))
                 continue
-            owner[key] = (name, f)
-    index = defaultdict(list)
-    for name, f in owner.values():
-        for pos in range(f.start, f.end + 1):
-            index[pos].append((name, f))
+            owner[key] = (name, f, lo, hi)
+
+    def prot_len(f):
+        return sum(x.end - x.start + 1 for x in (f.segments or (f,)))
+    per_pos = defaultdict(dict)
+    for name, f, lo, hi in owner.values():
+        for pos in range(lo, hi + 1):
+            cur = per_pos[pos].get(name)
+            if cur is None or prot_len(f) > prot_len(cur):
+                per_pos[pos][name] = f
+    index = {pos: list(d.items()) for pos, d in per_pos.items()}
     genes = []
-    for name, _f in owner.values():
+    for name, _f, _lo, _hi in owner.values():
         if name not in genes:
             genes.append(name)
     return index, genes, missing, sorted(set(aliases)), no_cds
@@ -372,12 +388,21 @@ def base_at(tree, node, pos, ref):
 
 
 def codon_positions(f, codon_no):
-    """Genomic positions of a codon, in codon order."""
-    if f.strand > 0:
-        s = f.start + 3 * (codon_no - 1)
-        return [s, s + 1, s + 2]
-    e = f.end - 3 * (codon_no - 1)
-    return [e, e - 1, e - 2]
+    """Genomic positions of a codon, in codon order.
+
+    Numbered through every row of a multi-row CDS (a frameshift or an
+    intron), as codon_for numbers it.  A codon running past the CDS's last
+    row keeps the plain arithmetic, as before.
+    """
+    segs = f.segments or (f,)
+    out = []
+    for j, k in enumerate(range(3 * (codon_no - 1), 3 * codon_no)):
+        g = _coding_to_genome(segs, k)
+        if g is None:
+            g = (out[-1] + f.strand) if out else \
+                (f.start + k if f.strand > 0 else f.end - k)
+        out.append(g)
+    return out
 
 
 def codon_string(f, bases):
@@ -436,8 +461,9 @@ def find_hit_events(tree, index, ref):
             if base_at(tree, parent, pos, ref) != mt[0]:
                 ref_mismatch += 1
             codon_no, _cp, _ = codon_for(f, pos, None)
-            codons[(id(f), codon_no)][pos] = mt[1]
-            codons[(id(f), codon_no)]["_f"] = f
+            gid = id(f.segments) if f.segments else id(f)
+            codons[(gid, codon_no)][pos] = mt[1]
+            codons[(gid, codon_no)]["_f"] = f
         effects = []
         changes = []
         for (_fid, codon_no), alts in codons.items():
@@ -681,8 +707,18 @@ def prepare_test(tree, test_events, V, T, own, ncat, args, top):
     for h, es in by_node.items():
         hit_vec = [0] * ncat
         if cap is None or tree.raw_len[h] <= cap:
+            ### A mutation in two tested genes (overlapping ORFs, or a gene
+            ### and an nsp inside it) is one mutation: remove it once.
+            seen = set()
             for e in es:
-                for c in e["hit_cats"]:
+                ks = e.get("hit_k")
+                cats = e["hit_cats"]
+                keyed = zip(ks, cats) if ks is not None \
+                    and len(ks) == len(cats) else ((None, c) for c in cats)
+                for k, c in keyed:
+                    if c < 0 or (k is not None and k in seen):
+                        continue
+                    seen.add(k)
                     hit_vec[c] += 1
         row, prep = prepare_event(tree, h, hits, V, T, own, adj, top, ncat,
                                   hit_vec, args.min_focal,
@@ -1207,7 +1243,7 @@ def main():
         ctx_events = [dict(e) for e in events if e["gene"] in ctx_genes]
         for e in ctx_events:
             carr = contexts[e["node"]]
-            e["hit_cats"] = [carr[k] for k in e["hit_k"] if carr[k] >= 0]
+            e["hit_cats"] = [carr[k] for k in e["hit_k"]]
         for top in tops:
             tag = "" if top == "include" else "_internal"
             written += run_analysis(
