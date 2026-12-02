@@ -57,3 +57,46 @@ branch-specific masking.  Options: `--top` (rows in the report, default 20),
 `--alpha` (Bonferroni family-wise level, default 0.01), `--min_reversions`
 (default 3), `--homopolymer_window` (default 15), `--chrom` (for a
 multi-sequence FASTA).
+
+## remove_false_reversions.py usage:
+Removes false reversions to the reference (reference backfill shared by a
+clade, or on single tips) at given sites, together with the re-mutations
+below them: forward mutations straight back to the allele the reversion
+removed, which is where samples that really carry that allele were placed
+below a false reversion.  The samples below a removed reversion inherit the
+allele above it again, as if their call at the site had been masked.  The
+edits are made with `matUtils mask -m`, which keeps each mutation's
+reference base and chromosome and collapses emptied branches.  Needs `bte`
+and `matUtils`.
+
+```
+# see what it would do
+remove_false_reversions.py --input_tree tree.pb.gz --reference ref.fa \
+    --sites sites.tsv --keep_sites 23040,670 --protect_clades '^X' \
+    --dry_run --plan_output plan.tsv --mask_output mask.tsv > plan_report.txt
+# apply all of it
+remove_false_reversions.py ... --output_tree edited.pb.gz
+# or apply only the plan rows still marked remove after editing plan.tsv
+remove_false_reversions.py --input_tree tree.pb.gz --reference ref.fa \
+    --sites sites.tsv --apply plan.tsv --output_tree edited.pb.gz
+```
+
+`--sites` is a TSV with a `position` (or `pos`) column, using only rows whose
+`int_flag` or `flagged` column is 1, or a file of one position per line.
+A reversion is kept if its site is in `--keep_sites`, its node is in
+`--protect_nodes` (a file of node ids), its node's clade annotation matches
+`--protect_clades` (e.g. `^X` keeps the reversions on recombinant Pango
+lineage roots, which record alleles not inherited from where the recombinant
+was placed), a different allele arises below it, with `--internal_only` if
+it is on a tip, or with `--keep_clean` if nothing below it re-mutates and at
+least `--clean_min_samples` (default 20) samples inherit it.  The report
+lists those clean reversions either way, as the ones that look most like
+real reversions.
+
+The plan is one row per reversion with its evidence (samples inheriting it,
+re-mutations and other alleles below, clade) and action; the mask file can
+also be filtered and applied directly with `matUtils mask -i tree -m mask -o
+out`.  Node ids are only valid for the exact `--input_tree` file.  Removal
+does not move samples that were drawn onto a false-reversion branch from its
+siblings; run matOptimize on the edited tree.  `--self_test` runs a small
+built-in test (end to end if `matUtils` is on the PATH).
