@@ -25,7 +25,12 @@ removed with it.  A reversion is kept when:
     rewrite that many samples' calls;
   - with --keep_clean, nothing below it re-mutates and at least
     --clean_min_samples samples inherit it;
-  - with --internal_only, it is on a tip.
+  - with --internal_only, it is on a tip;
+  - it is internal, at a site find_reverted_sites.py flagged for tip
+    reversions only, and the site's own forward rate explains its internal
+    reversions (no more than expected times hot_forward): a site that gains
+    its other allele often can lose it often (--no_spare_fast to remove
+    these too).
 
 The edits are made by matUtils mask -m, the same mechanism a SARS-CoV-2
 daily build uses to mask reversions on specific branches; it keeps each
@@ -100,6 +105,10 @@ def parse_args(argv=None):
                    help='samples a reversion with no re-mutation below must '
                         'have to be reported (and, with --keep_clean, kept) '
                         'as looking real (default 20)')
+    p.add_argument('--no_spare_fast', action='store_true',
+                   help='also remove internal reversions at sites flagged '
+                        'for tips only whose own forward rate explains them '
+                        '(by default those are kept)')
     p.add_argument('--internal_only', action='store_true',
                    help='leave reversions on tips alone')
     p.add_argument('--apply', default=None,
@@ -177,6 +186,32 @@ def read_sites(path):
         if fcol is None or v.get(fcol) in ('1', 'True', 'true'):
             out.add(int(v[pcol]))
     return out, fcol
+
+
+def fast_tip_only_sites(path):
+    """From a find_reverted_sites.py --output TSV: sites flagged for tip
+    reversions but not internal ones, whose internal reversions are no more
+    than expected allowing for the site's own forward rate (expected
+    internal reversions times hot_forward).  {position: (internal
+    reversions, expected times hot_forward)}; empty for other files."""
+    need = ('position', 'internal_flagged', 'tip_flagged',
+            'internal_reversions', 'expected_internal_reversions',
+            'hot_forward')
+    with open(path) as f:
+        hdr = f.readline().rstrip('\n').split('\t')
+        if not all(c in hdr for c in need):
+            return {}
+        out = {}
+        for l in f:
+            v = dict(zip(hdr, l.rstrip('\n').split('\t')))
+            if v['tip_flagged'] != '1' or v['internal_flagged'] != '0':
+                continue
+            obs = int(v['internal_reversions'])
+            hot = float(v['hot_forward']) if v['hot_forward'] else 1.0
+            allowed = float(v['expected_internal_reversions']) * max(hot, 1.0)
+            if obs and obs <= allowed:
+                out[int(v['position'])] = (obs, allowed)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -299,6 +334,9 @@ def plan(flat, ref, opts, apply_set=None):
                 act, why = 'keep', 'not marked remove in --apply plan'
         elif pos in keep_sites:
             act, why = 'keep', 'site in --keep_sites'
+        elif not tip and pos in opts.get('spare_internal', ()):
+            act, why = 'keep', ("site flagged for tips only, and fast enough "
+                                "to explain its internal reversions")
         elif tip and opts['internal_only']:
             act, why = 'keep', 'tip (--internal_only)'
         elif nid in protect_nodes:
@@ -381,7 +419,8 @@ def run_matutils(args, mask_path):
 # Report
 # ---------------------------------------------------------------------------
 
-def report(rows, mask, args, sites, fcol, apply_set, w=sys.stdout.write):
+def report(rows, mask, args, sites, fcol, apply_set, w=sys.stdout.write,
+           spare=None):
     rem = [r for r in rows if r['action'] == 'remove']
     kept = [r for r in rows if r['action'] == 'keep']
     w('FALSE-REVERSION REMOVAL ' + ('PLAN (dry run: tree not changed)\n'
@@ -389,6 +428,14 @@ def report(rows, mask, args, sites, fcol, apply_set, w=sys.stdout.write):
     w(f'  tree: {args.input_tree}\n')
     w(f'  sites: {len(sites):,} from {args.sites}'
       + (f' (rows with {fcol} = 1)' if fcol else '') + '\n')
+    if spare:
+        w(f'  {len(spare)} sites are flagged for tip reversions only and mutate '
+          'fast enough to\n  explain their internal reversions (no more than '
+          'expected times\n  hot_forward); their internal reversions are kept, '
+          'their tips removed:\n')
+        w('    ' + ', '.join(f'{p} ({o} <= {a:.0f})'
+                            for p, (o, a) in sorted(spare.items())) + '\n')
+        w('  (--no_spare_fast removes them too.)\n')
     if apply_set is not None:
         w(f'  applying the remove rows of {args.apply} '
           f'({len(apply_set):,} rows)\n')
@@ -553,6 +600,12 @@ def self_test():
     rows2, mask2 = plan(fl, ref, opts, apply_set={(nid6, 'A1G')})
     assert [r['action'] for r in rows2].count('remove') == 1
     assert mask2 == [('A1G', nid6, [])], mask2
+    # a site flagged for tips only, fast enough: internal kept, tips removed
+    rows5, mask5 = plan(fl, ref, dict(opts, spare_internal={1}))
+    r5 = sorted((r['tip'], r['action']) for r in rows5 if r['pos'] == 1)
+    assert r5 == [(False, 'keep'), (False, 'keep'), (True, 'remove')], r5
+    assert mask5 == [('A1G', [r for r in rows5 if r['tip'] and r['pos'] == 1][0]
+                      ['node'], [])], mask5
     # protect_clades and keep_clean
     opts3 = dict(opts, keep_clean=True)
     rows3, _ = plan(fl, ref, opts3)
@@ -589,6 +642,7 @@ def main():
         return
     ref = read_reference(args.reference, args.chrom)
     sites, fcol = read_sites(args.sites)
+    spare = {} if args.no_spare_fast else fast_tip_only_sites(args.sites)
     bad = [p for p in sites if p < 1 or p > len(ref)]
     if bad:
         sys.exit(f'{len(bad)} sites are outside the reference, e.g. {bad[0]}')
@@ -598,6 +652,7 @@ def main():
         with open(args.protect_nodes) as f:
             protect = {l.split()[0] for l in f if l.strip() and not l.startswith('#')}
     opts = {'keep_sites': keep, 'protect_nodes': protect,
+            'spare_internal': set(spare),
             'protect_clades': re.compile(args.protect_clades) if args.protect_clades else None,
             'internal_only': args.internal_only, 'keep_clean': args.keep_clean,
             'clean_min_samples': args.clean_min_samples,
@@ -621,7 +676,7 @@ def main():
         mask_path = os.path.join(tmpdir, 'mask.tsv')
     if mask_path:
         write_mask(mask, mask_path)
-    report(rows, mask, args, sites, fcol, apply_set)
+    report(rows, mask, args, sites, fcol, apply_set, spare=spare)
     sys.stdout.flush()
     if not args.dry_run:
         if mask:

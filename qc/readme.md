@@ -37,12 +37,20 @@ options:
 
 ## find_reverted_sites.py usage:
 Finds the signature of reference backfilling (no-calls written as the
-reference base instead of N): reversions to the reference that fall on tips
-far more often than forward mutations do.  Prints a report with an overall
-verdict, how concentrated the excess is across sites and samples, the top
-sites and samples with a verdict for each, and what to do.  Needs `bte` and
-`scipy`.  `--reference` must be the sequence the sample calls were made
-against, not the root of a rerooted tree.
+reference base instead of N): more reversions to the reference than the
+tree's own mutation rates predict.  A site can revert only where the tree
+carries another allele, so each site's reversions are compared with its
+opportunity to revert (the length of the branches whose parent carries a
+non-reference allele there) times the tree's forward rate for that change.
+Internal branches and tips are judged separately, so false reversions shared
+by a clade can't hide themselves; re-mutations (forward mutations straight
+back below a reversion, the mark of a false one) are counted per site.
+Prints a report with an overall verdict, how concentrated the excess is
+across sites and samples, the top sites and samples with a verdict for each,
+and what to do.  Needs `bte` and `scipy`.  `--reference` must be the
+sequence the sample calls were made against, not the root of a rerooted
+tree; where the root differs from it, opportunity starts from the root's
+allele, and the report warns if it differs at most sites.
 
 ```
 find_reverted_sites.py --input_tree tree.pb.gz --reference ref.fa \
@@ -50,13 +58,18 @@ find_reverted_sites.py --input_tree tree.pb.gz --reference ref.fa \
     --pairs_output reverted_pairs.tsv > reverted_report.txt
 ```
 
-`--output` ranks every site with a tip reversion by excess tip reversions;
-`--sample_output` does the same per sample; `--pairs_output` lists the
-sample, position and mutation of every tip reversion at a flagged site, for
-branch-specific masking.  Options: `--top` (rows in the report, default 20),
-`--alpha` (Bonferroni family-wise level, default 0.01), `--min_reversions`
-(default 3), `--homopolymer_window` (default 15), `--chrom` (for a
-multi-sequence FASTA).
+`--output` ranks every site with a reversion by excess reversions, with
+observed and expected internal and tip reversions, a flag for each, a
+`flagged` column (either), a verdict (BACKFILL-LIKE, or "excess, fast site"
+when the site's own forward rate explains much of it), and its
+re-mutations.  Its flagged rows are the `--sites` input of
+remove_false_reversions.py.  `--sample_output` compares each sample's tip
+reversions with the share expected from the alleles its parent carries;
+`--pairs_output` lists the sample, position and mutation of every tip
+reversion at a flagged site.  Options: `--top` (rows in the report, default
+20), `--alpha` (Bonferroni family-wise level, default 0.01),
+`--min_reversions` (default 3), `--min_fold` (default 5),
+`--homopolymer_window` (default 15), `--chrom` (for a multi-sequence FASTA).
 
 ## remove_false_reversions.py usage:
 Removes false reversions to the reference (reference backfill shared by a
@@ -82,14 +95,21 @@ remove_false_reversions.py --input_tree tree.pb.gz --reference ref.fa \
 ```
 
 `--sites` is a TSV with a `position` (or `pos`) column, using only rows whose
-`int_flag` or `flagged` column is 1, or a file of one position per line.
+`int_flag` or `flagged` column is 1 (find_reverted_sites.py `--output`
+works as is), or a file of one position per line.
 A reversion is kept if its site is in `--keep_sites`, its node is in
 `--protect_nodes` (a file of node ids), its node's clade annotation matches
 `--protect_clades` (e.g. `^X` keeps the reversions on recombinant Pango
 lineage roots, which record alleles not inherited from where the recombinant
 was placed), a different allele arises below it, with `--internal_only` if
 it is on a tip, or with `--keep_clean` if nothing below it re-mutates and at
-least `--clean_min_samples` (default 20) samples inherit it.  The report
+least `--clean_min_samples` (default 20) samples inherit it.  With a
+find_reverted_sites.py `--output` as `--sites`, the internal reversions at a
+site flagged for tip reversions only are also kept when the site's own
+forward rate explains them (no more than expected times `hot_forward`): a
+site that gains its other allele often can lose it often.  Its tip
+reversions are still removed; `--no_spare_fast` removes the internal ones
+too.  The report
 lists those clean reversions either way, as the ones that look most like
 real reversions.
 
