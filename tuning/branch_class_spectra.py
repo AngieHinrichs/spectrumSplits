@@ -293,7 +293,10 @@ def assess(rows, cats, tot_i, tot_t, min_share, min_z):
     else:
         verdict = "lineage signal"
         names = ", ".join(f"{p['class']} ({p['rt']:+.2f})" for p in tracking)
-        worst = max(tracking, key=lambda p: p["z"] if p["z"] == p["z"] else -1)
+        ### Over every readable class, not just the tracking ones: a reader
+        ### comparing this line against the table should find the same
+        ### number as the largest gap in it that is marked read.
+        worst = max(readable, key=lambda p: p["z"] if p["z"] == p["z"] else -1)
         one = len(tracking) == 1
         lines.append(
             f"{len(tracking)} of {len(readable)} classes big enough to read "
@@ -306,7 +309,8 @@ def assess(rows, cats, tot_i, tot_t, min_share, min_z):
                 "evidence on its own: this says quality is not driving the "
                 "ordering, not that the ordering is strong.")
         lines.append(
-            f"The largest internal-terminal gap among them is "
+            f"No class big enough to read fades: over all "
+            f"{len(readable)} of them the largest internal-terminal gap is "
             f"{worst['z']:.1f} SE ({worst['class']}), under the "
             f"--min_z {min_z:.1f} that would count as fading.")
         lines.append(

@@ -686,8 +686,9 @@ was ruled out.
 **On the SARS-CoV-2 tree:** `lineage signal` over 17 splits. Of the five
 classes above 3% of mutations, only `TC` cleared the 0.50 floor (+0.530 on
 terminal branches, +0.523 on internal, 0.0 SE apart), and `GT` came close
-with the same value on both (−0.478 and −0.447). No class was even 0.6 SE
-apart. The seven rare classes, `CG` at 0.45% among them, differ between the
+with the same value on both (−0.478 and −0.447). The largest gap among the
+five classes read is 0.4 SE (`GA`), well under the 2.0 that counts as
+fading. The seven rare classes, `CG` at 0.45% among them, differ between the
 columns, most visibly in rank correlation, and are below the share cutoff
 for that reason: with one split's internal branches carrying 13 `CG`
 mutations, the ranks reorder on nothing. One class carrying the test is thin
