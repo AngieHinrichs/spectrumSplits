@@ -527,10 +527,10 @@ hotspot rounds masked, no hotspot was flagged. The recommended `--min_chi`
 was 2024 and the lowest whole-tree-clearing value 2062; the smaller bins'
 ceilings ran from 745 (3.4M-6.8M mutations) down to about 200. Section 4
 listed 8 `rejected` splits (chi-squared 445-1869, margins 2.3-4.3x). The
-first iterations scored 105,013, 7,976 and 3,759; every observed split above
-500 cleared its ceiling by at least 2.3x, and every one that failed its
-ceiling scored under 245. So 500 was chosen for step 8, with step 10 as the
-filter.
+first iterations scored 105,013, 7,976 and 3,759; every observed split
+scoring 445 or more cleared its ceiling by at least 2.3x, and every one that
+failed its ceiling scored under 245. Step 8 used **400**, a round value in
+that gap that keeps all 8, with step 10 as the filter.
 [Methods for step 7.](METHODS.md#step-7-calibrate---min_chi)
 
 ## Step 8. Run the search with bootstrap, and check where it saturates
