@@ -494,10 +494,43 @@ section 3 shows it about 2x above the ceilings of the smaller bins. Step 10
 then judges every accepted split against the null for its own size. If
 section 3 shows less than that, prefer the recommended value.
 
+**When section 4 rejects real splits even so.** On a tree whose root carries
+a much larger chance maximum than its subtrees, both of those values can
+sit well above the ceilings of every smaller bin, and section 4 lists
+several `rejected` splits: real ones, clearing their own size's ceiling by
+2x or more, that a single root-set `--min_chi` turns away. Then run step 8
+with a lower `--min_chi` and let step 10 be the filter, if:
+
+- no hotspot is flagged (a hotspot is the first thing to fix);
+- the observed splits that set the root's scale (the first iterations) score
+  far above the whole-tree null, so a lower threshold cannot change them;
+- in section 4, every observed split above the lower value clears its
+  ceiling by `--margin`, and those that fall below their ceiling all score
+  under it.
+
+Pick the lower value from section 4: below the `rejected` splits you want to
+keep, above every observed split that fails its null. In step 10, drop any
+accepted split whose size-matched margin is under 2, and weigh the bootstrap
+support. `spectrumSplits.py` is greedy, so a spurious split it accepts still
+shapes the subtrees scored after it even once it is filtered out; the
+second condition is what keeps that harmless near the root. Record in the
+methods that the threshold is below the null's recommendation, with step 10
+as the gate.
+
 **On the MTBC tree:** the first run flagged a hotspot, two `lppN` sites, and
 masking them was round 4. After that, the recommended `--min_chi` was 53 and
 the lowest whole-tree-clearing value **30**, which gave about 2x over every
 bin below 700k mutations. 30 was used.
+
+**On the SARS-CoV-2 tree:** after false reversions were removed and three
+hotspot rounds masked, no hotspot was flagged. The recommended `--min_chi`
+was 2024 and the lowest whole-tree-clearing value 2062; the smaller bins'
+ceilings ran from 745 (3.4M-6.8M mutations) down to about 200. Section 4
+listed 8 `rejected` splits (chi-squared 445-1869, margins 2.3-4.3x). The
+first iterations scored 105,013, 7,976 and 3,759; every observed split above
+500 cleared its ceiling by at least 2.3x, and every one that failed its
+ceiling scored under 245. So 500 was chosen for step 8, with step 10 as the
+filter.
 [Methods for step 7.](METHODS.md#step-7-calibrate---min_chi)
 
 ## Step 8. Run the search with bootstrap, and check where it saturates
