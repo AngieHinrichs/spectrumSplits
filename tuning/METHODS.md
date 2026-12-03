@@ -821,16 +821,29 @@ so whatever sets that maximum sets the threshold. Under the `sites` null each
 site keeps its branches, so a site that mutated many times inside one clade
 puts all of those mutations into one class in every replicate. The class
 changes from replicate to replicate, so such a clade need not win often; it
-wins big when it draws a rare class. The HOTSPOT CHECK flags either
-pattern:
+wins big when it draws a rare class. The HOTSPOT CHECK flags any of three
+patterns:
 
 - a clade that is the maximum in more than half the replicates
   (`--hotspot_fraction`);
-- a clade that holds the two largest maxima (`--top_maxima`).
+- a clade that holds the two largest maxima (`--top_maxima`);
+- a clade that holds two or more of the largest few maxima (`--top_window`:
+  5, or 5% of replicates if more) at a share at least twice its share of all
+  replicates.  This catches several hotspot clades sharing the top of the
+  null, where neither of the first two fires.  The SARS-CoV-2 tree showed
+  it: a BA.1.1.15 clade (one site, 29755 G>C, holding 9% of its mutations
+  and half of that site's tree-wide) and a clade-B subtree (29362 T>C, 71%
+  of that site) each held two of the five largest maxima while being the
+  maximum in under a tenth of the replicates.  A large clade that is often
+  the maximum by plain power holds the top only in proportion, and is not
+  flagged by it.
 
 It counts a node and a child holding nearly all of it as one clade
 (`--same_clade`), which would otherwise split the clade's count between two
-IDs. For each flagged clade it lists the most recurrent sites and prints an
+IDs. For each flagged clade it lists the most recurrent sites, with the share
+of each site's tree-wide mutations that fall inside the clade, names those
+where it is a third or more (a site recurring mostly in one clade points at a
+pipeline or primer scheme its samples share), and prints an
 `annotate_sites.py` command for them. (The rest of the report is read in
 "The threshold should scale with subtree size" below. If the check flags a
 hotspot and you mask it, rerun `permutation_null.py` and take `--min_chi`

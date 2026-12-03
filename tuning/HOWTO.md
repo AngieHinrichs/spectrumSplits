@@ -456,8 +456,10 @@ It runs two permutation nulls and writes `null_types.tsv` and
 **Read `null_report.txt` from the end:**
 
 1. **HOTSPOT CHECK first.** `Verdict: no hotspot.` means carry on.
-   `Verdict: HOTSPOT at node_N` means one clade is setting the threshold. The
-   section lists that clade's most recurrent sites and prints an
+   `Verdict: HOTSPOT at node_N` means that clade is setting the threshold;
+   several can be flagged when they share the top of the null. The section
+   lists each one's most recurrent sites, names those concentrated in the
+   clade (a third or more of the site's mutations there), and prints an
    `annotate_sites.py` command for them. If they look like an artifact (a
    pair of sites flipping back and forth, say), mask them, both on the
    current tree and in step 3's build, then rerun step 4's profile and this

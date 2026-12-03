@@ -78,7 +78,9 @@ reference.  The report then has four sections:
      a heavily recurrent site inside one clade dumps clumped counts there in
      every replicate, and wins big when it draws a rare type.  A clade that
      is the whole-tree maximum in more than --hotspot_fraction of the
-     replicates, or holds the --top_maxima largest maxima, is flagged, with
+     replicates, holds the --top_maxima largest maxima, or holds
+     --top_maxima of the --top_window largest at twice its share of all
+     replicates (rarely the maximum, but a big one), is flagged, with
      its most recurrent sites and an annotate_sites.py command for them.  A
      node and a child holding nearly all of it (--same_clade) count as one
      clade.  If a hotspot is real, mask it and rerun: it is setting the
@@ -197,6 +199,12 @@ def parse_args(argv=None):
     g.add_argument("--top_maxima", type=int, default=2,
                    help="Flag a clade that holds this many of the largest "
                         "whole-tree null maxima (default 2)")
+    g.add_argument("--top_window", type=int, default=None,
+                   help="How many of the largest whole-tree null maxima the "
+                        "share test looks at: a clade holding --top_maxima "
+                        "of them, at least twice its share of all "
+                        "replicates, is flagged (default: 5 or 5%% of "
+                        "replicates, whichever is more)")
     g.add_argument("--same_clade", type=float, default=0.95,
                    help="A nested node whose mutations_below is at least this "
                         "fraction of its ancestor's counts as the same clade "
@@ -963,8 +971,22 @@ def same_clades(tree, first, same):
     return clade
 
 
-def hotspot(null_rows, fraction, top_maxima, clade=None):
-    """The whole-tree maxima, ranked, and the clades flagged, with why."""
+def top_window_size(n, top_window=None):
+    """How many of the largest whole-tree maxima count as 'the top'."""
+    return top_window if top_window else max(5, math.ceil(0.05 * n))
+
+
+def hotspot(null_rows, fraction, top_maxima, clade=None, top_window=None):
+    """The whole-tree maxima, ranked, and the clades flagged, with why.
+
+    Three signs: a clade is the maximum in more than `fraction` of the
+    replicates; it holds the `top_maxima` largest maxima; or it holds at
+    least `top_maxima` of the largest `top_window` maxima, a share of them
+    at least twice its share of all replicates.  The last is the hotspot
+    that rarely wins but wins big, and it catches several such clades
+    sharing the top, where neither of the others fires.  A large clade
+    that is often the maximum by plain power holds the top in proportion
+    and is not flagged by it."""
     first = [r for r in null_rows if r["iteration"] == 1]
     clade = clade or {}
 
@@ -987,8 +1009,18 @@ def hotspot(null_rows, fraction, top_maxima, clade=None):
                    + ")" + (f"; no other clade's exceeds {max(rest):.1f}"
                             if rest else ""))
             flagged.setdefault(lead, []).append(why)
+    w = min(top_window_size(n, top_window), len(ranked))
+    if top_maxima > 1 and w:
+        top = ranked[:w]
+        in_top = collections.Counter(key(r) for r in top)
+        for c, k in in_top.most_common():
+            if k >= top_maxima and k / w >= 2 * counts[c] / n:
+                vals = ", ".join(f"{r['chi2']:.1f}" for r in top if key(r) == c)
+                flagged.setdefault(c, []).append(
+                    f"it holds {k} of the {w} largest maxima ({vals}) but is "
+                    f"the maximum in {counts[c]} of {n} replicates")
     return {"counts": counts, "n": n, "ranked": ranked, "flagged": flagged,
-            "key": key}
+            "key": key, "top_window": w}
 
 
 def subtree(tree, root=None):
@@ -1129,13 +1161,14 @@ def size_report(rows, args, out, tree=None, flag_chi=None):
     print("=" * 72, file=out)
     first = [r for r in null_rows if r["iteration"] == 1]
     clade = same_clades(tree, first, args.same_clade)
-    h = hotspot(null_rows, args.hotspot_fraction, args.top_maxima, clade)
+    h = hotspot(null_rows, args.hotspot_fraction, args.top_maxima, clade,
+                getattr(args, "top_window", None))
     key, n = h["key"], h["n"]
     merged = tree is not None and any(c != node for node, c in clade.items())
     print(f"  The largest whole-tree null maxima (iteration 1), of {n} "
           "replicates:", file=out)
     print("    chi2\treplicate\tnode\tmutations_below\tclade", file=out)
-    for r in h["ranked"][:5]:
+    for r in h["ranked"][:max(5, h["top_window"])]:
         print(f"    {r['chi2']:.1f}\t{r['replicate']}\t{r['node']}\t"
               f"{r['below']}\t{key(r)}", file=out)
     print("  Replicates in which each clade is the maximum:", file=out)
@@ -1147,12 +1180,20 @@ def size_report(rows, args, out, tree=None, flag_chi=None):
               f"{1 - args.same_clade:.0%} count as one clade.)", file=out)
     print(f"  Flags: a clade that is the maximum in more than "
           f"{args.hotspot_fraction:.0%} of replicates", file=out)
-    print(f"  (--hotspot_fraction), or that holds the {args.top_maxima} "
-          "largest maxima (--top_maxima).", file=out)
+    print(f"  (--hotspot_fraction); that holds the {args.top_maxima} "
+          "largest maxima (--top_maxima);", file=out)
+    print(f"  or that holds {args.top_maxima} or more of the "
+          f"{h['top_window']} largest (--top_window) at", file=out)
+    print("  least twice its share of all replicates: it rarely wins, but "
+          "wins big.", file=out)
     if not h["flagged"]:
         print("  Verdict: no hotspot.", file=out)
     whole = site_counts(subtree(tree)) if tree is not None and h["flagged"] \
         else None
+    if len(h["flagged"]) > 1:
+        print(f"  {len(h['flagged'])} clades are flagged: each holds a share "
+              "of the top, so together", file=out)
+        print("  they set the threshold.  Check each one's sites.", file=out)
     for c, why in h["flagged"].items():
         print(f"  Verdict: HOTSPOT at {c}: " + "; ".join(why) + ".", file=out)
         print("  A recurrent site inside that clade is likely setting the "
@@ -1162,9 +1203,20 @@ def size_report(rows, args, out, tree=None, flag_chi=None):
         total, sites = clade_sites(tree, c, args.hotspot_sites, whole)
         print(f"  {c}'s most recurrent sites ({total} mutations in the "
               "clade):", file=out)
-        print("    position\tin clade\ttree-wide\tshare of the clade", file=out)
+        print("    position\tin clade\ttree-wide\tshare of the clade\t"
+              "share of the site", file=out)
         for pos, k, w in sites:
-            print(f"    {pos}\t{k}\t{w}\t{100 * k / total:.2f}%", file=out)
+            print(f"    {pos}\t{k}\t{w}\t{100 * k / total:.2f}%\t"
+                  f"{100 * k / w:.0f}%", file=out)
+        conc = [str(pos) for pos, k, w in sites
+                if k >= args.hotspot_min and 3 * k >= w]
+        if conc:
+            print(f"  Concentrated in this clade (a third or more of the site's "
+                  f"mutations): {', '.join(conc)}.", file=out)
+            print("  A site recurring mostly inside one clade is the likeliest "
+                  "artifact: a", file=out)
+            print("  pipeline or primer scheme that clade's samples share.",
+                  file=out)
         hot = [str(pos) for pos, k, w in sites if k >= args.hotspot_min]
         if hot:
             print(f"  Sites with >= {args.hotspot_min} mutations in the clade: "
@@ -1278,6 +1330,34 @@ def _selftest_size():
         in text, text
     assert ("annotate_sites.py --annotation ann.gff3 --reference ref.fa "
             "--positions 50,52") in text, text
+    assert ("Concentrated in this clade (a third or more of the site's "
+            "mutations): 50, 52.") in text, text
+    # Several clades sharing the top: none is the maximum in more than half
+    # the replicates or holds both of the two largest, but nodes 40 and 41
+    # each hold 2 of the 5 largest while winning 2 of 20 replicates.  A big
+    # clade, node_50, wins 8 of 20 and holds 1 of the top 5: in proportion.
+    share = [("node_40", 900), ("node_42", 850), ("node_41", 800),
+             ("node_41", 790), ("node_40", 780)] + \
+        [("node_50", 100 - i) for i in range(8)] + \
+        [(f"node_6{i}", 50 - i) for i in range(7)]
+    lines3 = lines[:1] + [f"perm{i}\t1\tnode_1\t{nd}\t{chi}\t100\t900\n"
+                          for i, (nd, chi) in enumerate(share)]
+    h = hotspot(parse_cascade(lines3), 0.5, 2)
+    assert h["top_window"] == 5 and set(h["flagged"]) == {"node_40", "node_41"}, \
+        h["flagged"]
+    assert "holds 2 of the 5 largest maxima (900.0, 780.0) but is the maximum " \
+        "in 2 of 20" in h["flagged"]["node_40"][0], h["flagged"]
+    # a big clade that wins often holds the top in proportion: not flagged
+    share2 = [("node_50", 900), ("node_50", 890), ("node_42", 880),
+              ("node_43", 870), ("node_44", 860)] + \
+        [("node_50", 100 - i) for i in range(8)] + \
+        [(f"node_6{i}", 50 - i) for i in range(7)]
+    lines4 = lines[:1] + [f"perm{i}\t1\tnode_1\t{nd}\t{chi}\t100\t900\n"
+                          for i, (nd, chi) in enumerate(share2)]
+    h = hotspot(parse_cascade(lines4), 0.6, 3)
+    assert h["flagged"] == {}, h["flagged"]
+    print("ok: clades that share the top of the null, each rarely the maximum, "
+          "are flagged; a big clade often the maximum is not")
     print("ok: size bins, size-matched ceilings, --min_chi flags and the hotspot "
           "check behave on a constructed cascade")
     print("ok: a clade under two IDs that holds the largest maxima is flagged, "
