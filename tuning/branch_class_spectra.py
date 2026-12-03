@@ -27,7 +27,15 @@ What to look at, in order:
   1. Does the BETWEEN-SPLIT ordering survive on internal branches alone?
      This is the test.  Correlations of each class against the divergence
      ratio are printed for both branch classes; if the lineage structure is
-     real, the internal-only numbers keep it.
+     real, the internal-only numbers keep it.  The report applies the rules
+     itself and prints a verdict, because the raw table invites two mistakes:
+     reading a difference between the columns for a class that is a fraction
+     of a percent of the mutations (a few dozen events per split, so the two
+     columns differ by chance), and reading any difference at all as a
+     failure when the failure is one-sided -- a class stronger on internal
+     branches is not sequencing error.  A correlation is also ignored unless
+     it reaches 2/sqrt(n-1), which with the dozen or so splits a search
+     returns is around 0.5.
 
   2. How large is the WITHIN-SPLIT internal-vs-terminal difference?  A large
      chi-squared here is expected on any real tree -- terminal branches
@@ -41,8 +49,10 @@ Usage:
 """
 
 import argparse
+import math
 import os
 import sys
+from textwrap import wrap
 from array import array
 from collections import Counter
 
@@ -72,6 +82,13 @@ def parse_args():
     p.add_argument("--max_branch_length", type=int, default=None,
                    help="Match the --max_branch_length used for the search; "
                         "branches above it contribute nothing")
+    p.add_argument("--min_share", type=float, default=0.03,
+                   help="Smallest share of mutations a class needs before "
+                        "its correlations are read (default 0.03)")
+    p.add_argument("--min_z", type=float, default=2.0,
+                   help="Standard errors between a class's internal and "
+                        "terminal correlation before it counts as fading "
+                        "(default 2.0)")
     p.add_argument("--selftest", action="store_true",
                    help="Check group assignment and partitioning, then exit")
     return p.parse_args()
@@ -177,6 +194,141 @@ def spearman(x, y):
     return pearson(rank(x), rank(y))
 
 
+def fisher_z(r):
+    """Fisher's transform, clamped so a perfect correlation stays finite."""
+    r = max(-0.999999, min(0.999999, r))
+    return 0.5 * math.log((1 + r) / (1 - r))
+
+
+def r_floor(n):
+    """Roughly the |r| that reaches p = 0.05 with n points.
+
+    2/sqrt(n-1) is the usual rule of thumb; with the handful of splits a
+    search returns it is large, which is the point.  Correlations below it
+    are not evidence of anything, in either column.
+    """
+    return 2.0 / math.sqrt(n - 1) if n > 2 else float("inf")
+
+
+def assess(rows, cats, tot_i, tot_t, min_share, min_z):
+    """Apply the step 9 rules to the per-class correlations.
+
+    Three things decide whether a class can say anything:
+
+      share -- a class that is a fraction of a percent of the mutations has
+        a handful of events per split, so its correlation is noise.  Only
+        classes at or above --min_share are read.
+
+      size  -- with a dozen or so splits, |r| has to be large before it
+        means anything at all.  A class whose terminal correlation is below
+        the floor cannot fade, because there is nothing there to fade.
+
+      direction -- the failure this step screens for is one-sided: strong on
+        terminal branches, weaker on internal ones.  A class that is
+        stronger internally is not a quality signal.
+
+    Returns (verdict, lines, per_class) where per_class holds, for each
+    category, share, the two Pearson correlations, the Fisher-z gap in
+    standard errors, whether it is readable, and whether it fades.
+    """
+    n = len(rows)
+    total = sum(tot_i) + sum(tot_t)
+    se = math.sqrt(2.0 / (n - 3)) if n > 3 else float("inf")
+    floor = r_floor(n)
+    mt = [r["mt"] for r in rows]
+    per = []
+    for j, c in enumerate(cats):
+        share = (tot_i[j] + tot_t[j]) / total if total else 0.0
+        vi = [props(r["internal"])[j] for r in rows]
+        vt = [props(r["terminal"])[j] for r in rows]
+        ri, rt = pearson(mt, vi), pearson(mt, vt)
+        if ri != ri or rt != rt:          ### nan: a class absent somewhere
+            z = float("nan")
+        else:
+            z = abs(fisher_z(ri) - fisher_z(rt)) / se
+        readable = share >= min_share
+        fades = (readable and rt == rt and ri == ri
+                 and abs(rt) >= floor and abs(ri) < abs(rt)
+                 and z == z and z >= min_z)
+        per.append({"class": c, "share": share, "ri": ri, "rt": rt, "z": z,
+                    "readable": readable, "fades": fades})
+
+    lines = []
+    readable = [p for p in per if p["readable"]]
+    tracking = [p for p in readable
+                if p["rt"] == p["rt"] and abs(p["rt"]) >= floor]
+    failing = [p for p in readable if p["fades"]]
+    rare = [p for p in per if not p["readable"]]
+
+    if n < 5:
+        verdict = "too few splits to test"
+        lines.append(f"{n} split(s) is too few to correlate anything "
+                     f"across; this test needs at least 5.")
+    elif not readable:
+        verdict = "nothing readable"
+        lines.append(f"No mutation class reaches --min_share "
+                     f"{100 * min_share:.1f}% of mutations, so every "
+                     f"correlation above is on counts too small to read.")
+    elif not tracking:
+        verdict = "no ordering to test"
+        lines.append(
+            f"No class big enough to read correlates with divergence even on "
+            f"terminal branches (none reaches |r| >= {floor:.2f}, the floor "
+            f"for {n} splits). There is no quality gradient visible here, but "
+            f"there is also no ordering for the internal branches to confirm: "
+            f"this test neither supports nor undermines the splits.")
+    elif failing:
+        verdict = "quality gradient"
+        names = ", ".join(f"{p['class']} ({p['rt']:+.2f} terminal, "
+                          f"{p['ri']:+.2f} internal, {p['z']:.1f} SE apart)"
+                          for p in failing)
+        lines.append(
+            f"{len(failing)} of {len(tracking)} classes that track "
+            f"divergence lose it on internal branches: {names}.")
+        lines.append(
+            "That is the shape of a sequencing-quality gradient: the "
+            "ordering comes from errors carried by single genomes, which "
+            "cannot reach an internal branch. Find the clades whose genomes "
+            "are worse before reading these splits as biology.")
+    else:
+        verdict = "lineage signal"
+        names = ", ".join(f"{p['class']} ({p['rt']:+.2f})" for p in tracking)
+        worst = max(tracking, key=lambda p: p["z"] if p["z"] == p["z"] else -1)
+        one = len(tracking) == 1
+        lines.append(
+            f"{len(tracking)} of {len(readable)} classes big enough to read "
+            f"{'tracks' if one else 'track'} divergence on terminal branches: "
+            f"{names}; {'it keeps' if one else 'all of them keep'} it on "
+            f"internal branches.")
+        if one:
+            lines.append(
+                "One class is carrying the whole test, so it is thin "
+                "evidence on its own: this says quality is not driving the "
+                "ordering, not that the ordering is strong.")
+        lines.append(
+            f"The largest internal-terminal gap among them is "
+            f"{worst['z']:.1f} SE ({worst['class']}), under the "
+            f"--min_z {min_z:.1f} that would count as fading.")
+        lines.append(
+            "Internal branches cannot carry one genome's errors, so the "
+            "splits are not explained by sequencing quality.")
+
+    if verdict != "too few splits to test":
+        lines.insert(0, f"With {n} splits a correlation needs |r| >= "
+                        f"{floor:.2f} before it means anything (p ~ 0.05), "
+                        f"and one standard error between the two columns is "
+                        f"{se:.2f} in Fisher's z.")
+
+    if rare and verdict not in ("too few splits to test", "nothing readable"):
+        lines.append(
+            f"Not read, under {100 * min_share:.1f}% of mutations: "
+            + ", ".join(f"{p['class']} ({100 * p['share']:.2f}%)"
+                        for p in rare)
+            + ". Their correlations move with a few dozen events and the "
+              "two columns can differ widely by chance.")
+    return verdict, lines, per
+
+
 def selftest():
     """Synthetic tree: group assignment and the internal/terminal partition."""
     class N(object):
@@ -235,6 +387,72 @@ def selftest():
 
     assert abs(chi2_2xk([10, 10], [10, 10])) < 1e-12
     print("ok: imported chi-squared agrees with itself on a null table")
+
+    ### The verdict rules, on 17 synthetic splits with three classes:
+    ### a big one that may or may not track divergence, a big filler, and a
+    ### rare one that must never decide anything.
+    import random
+
+    def make(n_splits, int_slope, term_slope, rare_term_slope=0.0, seed=7):
+        """Splits whose 'big' class tracks divergence with the given slope.
+
+        The noise is what makes this a test: without it every correlation
+        would be exactly 1 and the floor and the gap could never fire.
+        """
+        rng = random.Random(seed)
+        made = []
+        for k in range(n_splits):
+            x = k / (n_splits - 1.0)
+            out = {}
+            for key, slope, rare_slope in (("internal", int_slope, 0.0),
+                                           ("terminal", term_slope,
+                                            rare_term_slope)):
+                a = round(4000 + 2000 * slope * x + rng.gauss(0, 500))
+                c = round(40 + 40 * rare_slope * x + rng.gauss(0, 6))
+                out[key] = [a, 10000 - a - c, max(1, c)]
+            made.append({"internal": out["internal"],
+                         "terminal": out["terminal"], "mt": 1.0 + x})
+        return made
+
+    cats3 = ["big", "filler", "rare"]
+
+    def verdict_of(made, **kw):
+        ti = [sum(r["internal"][j] for r in made) for j in range(3)]
+        tt = [sum(r["terminal"][j] for r in made) for j in range(3)]
+        return assess(made, cats3, ti, tt, kw.get("min_share", 0.03),
+                      kw.get("min_z", 2.0))
+
+    v, _, per = verdict_of(make(17, 1.0, 1.0))
+    assert v == "lineage signal", v
+    assert not per[2]["readable"], "the rare class should not be read"
+    print("ok: an ordering that holds on internal branches reads as lineage")
+
+    v, _, per = verdict_of(make(17, 0.0, 1.5))
+    assert v == "quality gradient", v
+    ### 'filler' is the complement of 'big', so it fades with it.
+    assert per[0]["fades"] and not per[2]["fades"]
+    print("ok: an ordering only on terminal branches reads as quality")
+
+    v, _, _ = verdict_of(make(17, 0.0, 0.0))
+    assert v == "no ordering to test", v
+    print("ok: no ordering anywhere is reported as untestable, not as proof")
+
+    ### A rare class ordered on terminal branches alone must not raise the
+    ### alarm, because a fraction of a percent of the mutations cannot.
+    v, _, per = verdict_of(make(17, 1.0, 1.0, rare_term_slope=4.0))
+    assert v == "lineage signal", v
+    assert not per[2]["fades"]
+    print("ok: a class under --min_share cannot decide the verdict")
+
+    ### The direction is one-sided: stronger internally is not a failure.
+    v, _, per = verdict_of(make(17, 1.0, 0.4))
+    assert v == "lineage signal", v
+    assert per[0]["z"] > 1.0, per[0]["z"]
+    print("ok: a class stronger on internal branches is not called quality")
+
+    v, _, _ = verdict_of(make(4, 0.0, 1.0))
+    assert v == "too few splits to test", v
+    print("ok: too few splits is said outright")
     print("all self-tests passed")
     return 0
 
@@ -332,17 +550,30 @@ def main():
     mt = [r["mt"] for r in rows]
     print(f"    correlation of each class with the divergence ratio "
           f"(mutations:tips)", file=out)
-    print(f"    {'class':8s} {'internal r':>11s} {'internal rho':>13s} "
-          f"{'terminal r':>11s} {'terminal rho':>13s}", file=out)
+    verdict, lines, per = assess(rows, cats, tot_i, tot_t,
+                                 args.min_share, args.min_z)
+    print(f"    {'class':8s} {'share':>7s} {'internal r':>11s} "
+          f"{'internal rho':>13s} {'terminal r':>11s} {'terminal rho':>13s} "
+          f"{'gap':>6s}  read", file=out)
     for j, c in enumerate(cats):
         vi = [props(r["internal"])[j] for r in rows]
         vt = [props(r["terminal"])[j] for r in rows]
-        print(f"    {c:8s} {pearson(mt, vi):11.3f} {spearman(mt, vi):13.3f} "
-              f"{pearson(mt, vt):11.3f} {spearman(mt, vt):13.3f}", file=out)
+        p = per[j]
+        gap = f"{p['z']:5.1f}SE" if p["z"] == p["z"] else "     -"
+        print(f"    {c:8s} {100 * p['share']:6.2f}% "
+              f"{pearson(mt, vi):11.3f} {spearman(mt, vi):13.3f} "
+              f"{pearson(mt, vt):11.3f} {spearman(mt, vt):13.3f} "
+              f"{gap:>6s}  {'yes' if p['readable'] else 'too rare'}", file=out)
     print("    A lineage signal keeps its internal-only correlations; a "
           "quality gradient", file=out)
     print("    shows up in the terminal column and fades in the internal one.",
           file=out)
+    print(f"    'gap' is the distance between the two Pearson columns in "
+          f"standard errors.", file=out)
+    print(f"\n    VERDICT: {verdict}.", file=out)
+    for line in lines:
+        for chunk in wrap(line, 68):
+            print(f"      {chunk}", file=out)
 
     print(f"\n  per split, sorted by divergence ratio:", file=out)
     print(f"    {'node':12s} {'tips':>7s} {'M:T':>6s} {'%term':>6s} "

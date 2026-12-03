@@ -455,12 +455,24 @@ branch_class_spectra.py --input_tree tree.pruned.masked.pb.gz \
   from its `Node_ID` column. `--splits` takes a plain list of node IDs instead.
 - `--fold` and `--max_branch_length` must match the search. A branch over the
   cap contributes nothing, as in `spectrumSplits.py`.
+- `--min_share` (default 0.03) is the share of mutations a class needs before
+  its correlations are read at all; `--min_z` (default 2.0) is how far apart
+  the internal and terminal correlations must be, in standard errors of
+  Fisher's z, before the class counts as fading.
 
 Each node's mutations go to the nearest split root at or above it, which is
 how `spectrumSplits.py` reports spectra. The report on stdout gives the
 whole-tree spectrum by branch class, the correlation of each class with
 divergence per tip computed separately on internal and terminal branches (the
-test), and one line per split. `--output` writes two rows per split
+test), and one line per split. The test table carries each class's share of
+the mutations, the gap between its two Pearson columns in standard errors,
+and whether the class is big enough to read, and it ends in a verdict:
+`lineage signal`, `quality gradient` (naming the classes that fade),
+`no ordering to test` (nothing correlates with divergence on terminal
+branches either, so the test is uninformative), `nothing readable`, or
+`too few splits to test`. Classes below `--min_share` are listed as not read
+rather than left in the table to be puzzled over, and a correlation is
+ignored unless it reaches 2/sqrt(n-1) for n splits. `--output` writes two rows per split
 (`internal`, `terminal`) with `Node_ID`, `Branch_Class`, `Tips`, `Mutations`
 and the proportion of each class. `--selftest` checks the group assignment and
 partitioning, and exits.

@@ -652,11 +652,24 @@ branch_class_spectra.py --input_tree tree.pruned.masked.pb.gz \
 
 - **"THE TEST":** each class's correlation with divergence (mutations per
   tip) across splits, on internal branches and on terminal branches.
-  Internal branches can't carry one genome's errors.
-  - If the internal correlations match the terminal ones, the spectra track
-    lineage.
-  - If they are strong on terminal branches and fade on internal ones, the
-    splits are tracking sequencing quality.
+  Internal branches can't carry one genome's errors, so a correlation that
+  holds there is not per-genome error. **Read the VERDICT line under the
+  table**, which applies the three rules the table would otherwise leave you
+  to apply by eye:
+  - *Size.* A search returns a dozen or so splits, so |r| has to reach
+    2/sqrt(n-1), about 0.5 at n = 17, before it means anything in either
+    column.
+  - *Share.* A class that is a fraction of a percent of the mutations has a
+    few dozen events per split; its two columns can differ wildly by chance.
+    Classes under `--min_share` are listed as not read.
+  - *Direction.* The failure being screened for is one-sided: strong on
+    terminal branches, weaker on internal ones, by at least `--min_z`
+    standard errors. A class that is *stronger* internally is not a quality
+    signal.
+
+  `no ordering to test` means nothing correlates with divergence on terminal
+  branches either: the test can neither support the splits nor undermine
+  them.
 - **The whole-tree spectrum by branch class:** the ratio column says whether
   terminal branches carry a different spectrum.
 - **The per-split table:** a large internal-versus-terminal chi-squared is
@@ -668,7 +681,19 @@ them, find the clades responsible before going on.
 
 **On the MTBC tree:** the correlations were the same on both branch classes
 (`CT|GA` 0.580 internal against 0.565 terminal), so the quality explanation
-was ruled out. [Methods for step 9.](METHODS.md#step-9-check-the-splits-against-sequencing-quality)
+was ruled out.
+
+**On the SARS-CoV-2 tree:** `lineage signal` over 17 splits. Of the five
+classes above 3% of mutations, only `TC` cleared the 0.50 floor (+0.530 on
+terminal branches, +0.523 on internal, 0.0 SE apart), and `GT` came close
+with the same value on both (−0.478 and −0.447). No class was even 0.6 SE
+apart. The seven rare classes, `CG` at 0.45% among them, differ between the
+columns, most visibly in rank correlation, and are below the share cutoff
+for that reason: with one split's internal branches carrying 13 `CG`
+mutations, the ranks reorder on nothing. One class carrying the test is thin
+evidence, so this rules quality out rather than confirming the splits; the
+report says so.
+[Methods for step 9.](METHODS.md#step-9-check-the-splits-against-sequencing-quality)
 
 ## Step 10. Rank the splits before interpreting them
 
