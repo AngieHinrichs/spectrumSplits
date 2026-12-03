@@ -100,7 +100,9 @@ mutations it looks for.
 - Two gene lists for the mask, loci under selection (`resistance_genes.txt`)
   and loci that align badly (`alignment_loci.txt`), and a list of candidate
   genes for step 12 (`repair_genes.txt`). The MTBC versions are described in
-  [SCRIPTS.md](SCRIPTS.md#gene-lists); use them as templates.
+  [SCRIPTS.md](SCRIPTS.md#gene-lists); use them as templates. The candidate
+  list is organism-specific; step 12 says how to choose it, with SARS-CoV-2
+  as a second example.
 
 The file names below are generic. Every command is shown with the MTBC
 settings filled in wherever a value had to be chosen, and the step that
@@ -587,6 +589,34 @@ split_drivers.py --spectra spectra.tsv --splits_log splits.log \
 - **BRANCH HITS:** read the "by chance" column before anything else. It is
   how many of the tests made would reach that P by chance. Near or above 1,
   the result is what chance gives.
+
+**Choosing the `--highlight` list.** It holds the genes whose change could
+plausibly alter the spectrum: for MTBC, DNA repair and replication fidelity.
+The equivalent for a virus is whatever copies its genome. **For SARS-CoV-2**
+that is the replication-transcription complex, and these five mature
+peptides of ORF1ab are the core of it:
+
+```
+printf 'nsp7\nnsp8\nnsp10\nnsp12\nnsp14\n' > rtc_genes.txt
+```
+
+nsp14 is the ExoN proofreading exonuclease, the most plausible place for a
+mutator to arise; nsp10 is the cofactor its exonuclease needs; nsp12 is the
+RdRp; nsp7 and nsp8 are the polymerase's cofactors. nsp13 (helicase) and
+nsp9 are in the complex too, with a weaker link to fidelity; add them only
+for a broader net. `annotate_sites.py` resolves nsp names through the GFF3's
+`mature_protein_region_of_CDS` rows, so a hit lands on the peptide rather
+than on the whole ORF1ab CDS; `check_gene_names.py` confirms the names
+before the run.
+
+Two cautions for a genome this small. Those five peptides are about 5.6 kb
+of 29,903, nearly a fifth of the genome, so many branches will hit one by
+chance and the "by chance" column matters more than usual: look for
+recurrence across branches, not a single hit. And SARS-CoV-2's spectrum is
+shaped mostly by the host — APOBEC C>U, ADAR A>G, oxidative G>U — so a
+clade's shift may come from a change of cell or tissue tropism, as Omicron's
+move toward the upper airway did, rather than from a viral mutator. A split
+with no replication-gene hit is not thereby unexplained.
 
 **Then check each notable split's lineage** before reading a mechanism into
 a hit on its branch:
