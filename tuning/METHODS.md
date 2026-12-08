@@ -1515,6 +1515,70 @@ is statistically robust, not whether it is biology. A shared alignment
 artifact spanning a whole lineage is present in most position-resamples and
 clears any size-matched null; steps 3 and 9 are what address it.
 
+### An overview figure
+
+Sixty-six rows of six proportions are more than anyone reads by eye, and
+the tiers say which splits are solid without saying which resemble each
+other. `plot_spectrum_pca.py` puts them all in one plane, and writes the
+components' loadings beside it so the axes can be named.
+
+Three choices in it change what the figure shows.
+
+**Compositional, not raw.** A spectrum is six proportions summing to 1, so
+the six are not free: one class can only rise if others fall. A
+decomposition of the raw proportions reports that constraint, and the
+largest class's variance, as structure. The default takes the centred
+log-ratio first (Aitchison's treatment for compositional data): each class
+against the geometric mean of all six, which is how step 12 already reads a
+shift. The difference on this tree is not cosmetic. On the raw proportions
+PC1 takes 79.4% of the variance and is mostly `CT|GA`, which is half of all
+mutations and so has the largest absolute variance whatever is happening.
+On the centred log-ratio PC1 takes 59.0%, and reads as a contrast rather
+than as one class. The clr rows sum to zero, so six classes give five
+components, not six.
+
+**Weighted by counts.** The splits' totals run from about 3,200 to 219,000
+mutations, so an unweighted decomposition lets the noisiest rows set the
+axes. Each split is weighted by its own total. Its score is still the
+unweighted centred row projected on those axes, so where a point sits does
+not depend on how heavily it counted toward choosing them.
+
+**A null behind it.** Any sixty points in two dimensions look structured.
+`--null` draws spectra of each split's own size from the mean spectrum and
+projects them into the same space, so the figure carries the cloud that
+counting noise alone produces. This is step 11's random-clade comparison and
+step 8's `tvd_null` in the same plane as the data.
+
+*Worked example.* The five components carry 59.0%, 20.1%, 12.0%, 6.8% and
+2.1%. PC1 and PC2 together are 79%, so the plane leaves a fifth out and the
+report says so; PC3 is `TA|AT` up against `TG|AC`, and is not visible in the
+figure at all.
+
+| | `CA\|GT` | `CG\|GC` | `CT\|GA` | `TA\|AT` | `TC\|AG` | `TG\|AC` |
+|---|---|---|---|---|---|---|
+| PC1 | +0.56 | -0.07 | +0.49 | -0.05 | -0.38 | -0.55 |
+| PC2 | +0.06 | -0.56 | +0.07 | +0.00 | +0.75 | -0.33 |
+
+The splits separate by lineage, which is what steps 8 and 9 already
+concluded and not news: mean PC1 runs -0.34 for the lineage 2 splits,
+-0.07 for lineage 4, +0.05 for the animal-adapted and *M. africanum*
+group, +0.13 for lineage 3 and +0.40 for lineage 1. What the figure adds is
+scale. The noise cloud's 95% radius is 0.056, and 65 of the 66 splits lie
+outside it, the furthest at 13 times that radius (`node_21970`, `node_6`,
+then `node_26640` at 12 times). One split, `node_51867`, lies inside: its
+spectrum is not resolved from the tree's average in this plane, whatever
+its position relative to the other splits suggests.
+
+Note what this figure is not. The components are chosen to spread these
+splits apart, so separation in it is not evidence that they differ -- the
+cloud is what carries that, and the per-split tests of steps 10 and 11 are
+what settle it. A component is a direction, not a mechanism: two unrelated
+processes that move the same classes land on the same axis, and PC1 here
+groups `CA|GT` and `CT|GA` against `TG|AC` without implying one cause. And
+a grouping has to come from outside: `--groups` takes any
+`node<TAB>group` file, and the MTBC lineages above come from
+`split_composition.tsv`, not from the decomposition.
+
 ## Step 11. Check what each split *contains* before claiming a mechanism
 
 How-to: [Step 11. Check what each split contains before claiming a mechanism](HOWTO.md#step-11-check-what-each-split-contains-before-claiming-a-mechanism).
