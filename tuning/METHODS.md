@@ -1059,6 +1059,53 @@ of those per split, and labels it `interpret` only when it passes all three:
   or one within 10 node numbers of it (`--min_support`, `--neighbourhood`,
   the same window as step 10).
 
+**How far each split sits from its parent.** `chi2_residual` answers whether
+the two rows differ by more than chance, not by how much. It is exactly
+`n_eff` times a squared divergence, with `n_eff` = n1.n2/(n1+n2), the same
+inverse-variance weight step 12 uses: size times effect. Two splits whose
+spectra differ identically score in proportion to their mutations.
+
+`tvd` is the other factor on its own. It is the total variation distance of
+the two rows' class shares, half their summed absolute difference, as a
+percentage: the share of the split's mutations that would have to change
+class to match its parent. It does not grow with the counts, so it compares
+splits of any size.
+
+Two identical spectra still differ by chance, by more when the counts are
+smaller, so a raw distance favours the small splits. `tvd_null` is what
+chance alone gives: each class's difference in share is about
+Normal(0, pbar(1-pbar)/`n_eff`), whose mean absolute value is sqrt(2/pi)
+times its SD, and halving the sum over classes gives the expected distance.
+`tvd_excess` is the remainder, and it is the number to quote. It is not
+clamped at zero: a split whose spectrum does not separate from its parent's
+shows as negative rather than as a small positive distance.
+
+With `--input_tree` the floor counts recurrent sites too. Mutations at one
+site are not independent draws, so a row's counts are worth fewer than they
+look; each site is treated as a cluster and each row's count divided by the
+variance inflation that implies.
+
+*Worked example.* `tvd_excess` runs from 10.47% at `node_6`, the
+animal-adapted lineages against the root subtree, down to 0.41% at
+`node_76366`, with a median of 2.22%. Every one of the 66 clears its own
+floor. The floor runs 0.40% to 1.01%, a median 21% of the raw `tvd` and 49%
+of the smallest, which is why the excess and not `tvd` is what to read. The
+design effect runs 1.00 to 1.21 across these residuals and raises the floor
+by up to 10%: that is a measure of what four rounds of masking left, and on
+an unmasked tree it would be larger.
+
+It changes the ranking, because the two statistics ask different questions.
+`node_54603` scores 100.7 against `node_26640`'s 49.0, twice the
+chi-squared, yet its spectrum sits closer to its parent's: 1.49% against
+2.43%. It has four times the mutations (44,239 against 10,661), and that is
+all the chi-squared is reporting. Likewise `node_57208`, the largest split
+on the tree, has 109,815 mutations and `chi2_residual` 281.5, but
+`node_3548`'s 12,312 mutations and 205.1 put it further from its parent,
+5.77% against 4.85%. Read `chi2_residual` for whether to believe a
+difference and `tvd_excess` for whether it is worth explaining. Step 10 does
+the same job for the search's own statistic, by scoring each split against
+the null for its size; `tvd_excess` does it in units that can be stated.
+
 **The highlight list.** The GENE NAME CHECK section checks `--highlight`
 the way `check_gene_names.py` checks step 3's mask lists. A gene the
 annotation names differently drops out of the highlight without anything
