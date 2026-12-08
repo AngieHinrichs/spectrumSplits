@@ -14,6 +14,7 @@ Usage, inputs, outputs and options for each script, and the gene lists they read
 | [`split_drivers.py`](#split_driverspy) | 8 | Which mutation classes drive each split, does one site or weak bootstrap support explain it, which splits are worth interpreting, and are the highlighted-gene hits on their defining branches more than chance? |
 | [`branch_class_spectra.py`](#branch_class_spectrapy) | 9 | Is a split a real mutational difference, or a sequencing-quality gradient on terminal branches? |
 | [`split_confidence.py`](#split_confidencepy) | 10 | Which accepted splits are worth interpreting? Scores each against a size-matched null and the bootstrap replicates. |
+| [`plot_spectrum_pca.py`](#plot_spectrum_pcapy) | 10 | A figure: every split's spectrum in two dimensions, over the cloud that counting noise alone would give, and what the components load on. |
 | [`split_composition.py`](#split_compositionpy) | 11 | What is each split made of: one lineage, or several averaged together? |
 | [`split_contexts.py`](#split_contextspy) | 11 | Does a split also differ in trinucleotide context inside its classes, by more than any clade of its size would, on all branches and on internal branches alone? |
 | [`plot_split_contexts.py`](#plot_split_contextspy) | 11 | Figures of `split_contexts.py`'s results: which splits stand out from random clades, the context profiles of those that pass, and the context shifts of every split side by side. |
@@ -546,6 +547,70 @@ Output columns: `node`, `search_root`, `clade_parent`, `chi2`,
 summary (tier counts, the weakest margin, and any warnings) goes to stdout;
 without it, the table goes to stdout and the summary to stderr. `--selftest`
 runs the self-tests and exits.
+
+### `plot_spectrum_pca.py`
+
+```
+plot_spectrum_pca.py --spectra spectra.tsv --groups lineages.tsv \
+    --exclude node_1 --output spectrum_pca
+```
+
+Decomposes the splits' spectra and draws two figures, so that sixty rows of
+six proportions can be read at once.
+
+| Figure | What it shows |
+| --- | --- |
+| `PREFIX_scores` | PC1 against PC2, one point per split, sized by its mutations and coloured by `--groups`. Behind them, the grey cloud of where the same splits would land if every one had the mean spectrum and only its own counts |
+| `PREFIX_loadings` | Each component's loading on each class, with the share of variance it carries. A class loading positive on PC1 rises, relative to the other five, as a split moves right in the scores figure |
+
+`PREFIX.tsv` has the scores per split and the loadings per component.
+
+Three choices it makes, each of which changes the picture:
+
+- **Compositional, not raw.** Six proportions sum to 1, so one class can only
+  rise if others fall, and PCA on the raw proportions reports that constraint
+  as structure. `--transform clr` (the default) takes the centred log-ratio
+  first -- each class against the geometric mean of all six -- which is the
+  standard treatment for compositional data and makes a loading read the way
+  step 12 reads a shift. `--transform proportions` skips it, for comparison.
+- **Weighted by counts.** The splits' totals span two orders of magnitude, so
+  an unweighted decomposition lets the noisiest rows set the axes.
+  `--weight mutations` (the default) weights each split by its own total.
+  Scores are still the unweighted centred rows projected on those axes, so a
+  point's position does not depend on its weight.
+- **A null to read it against.** Any sixty points in two dimensions look
+  structured. `--null` (default 20 draws per split) draws spectra of each
+  split's own size from the mean and projects them into the same space. The
+  report says how many splits fall inside that cloud: those are not resolved
+  from the average, however far they sit from the other splits.
+
+`--groups` is optional and organism-neutral: a `node<TAB>group` file naming
+whatever grouping is worth colouring by. **For MTBC**, the majority clade of
+each split, from `split_composition.py`:
+
+```
+awk -F'\t' 'NR>1 && $8!="" {
+    split($8, a, ","); split(a[1], b, ":"); name = b[1]
+    if      (name ~ /^La/ || name ~ /^lineage[56]/) g = "M. africanum (L5, L6, La)"
+    else if (name ~ /^lineage1/) g = "L1"
+    else if (name ~ /^lineage2/) g = "L2"
+    else if (name ~ /^lineage3/) g = "L3"
+    else if (name ~ /^lineage4/) g = "L4"
+    else                         g = "other"
+    print $1 "\t" g
+}' split_composition.tsv > lineages.tsv
+```
+
+`--exclude node_1` leaves out the root row, whose residual is the tree minus
+every split and is not a split itself.
+
+It describes; it does not test. The components are chosen to spread these
+splits apart, so a figure that separates them is not evidence that they
+differ -- the grey cloud is what carries that -- and a component is a
+direction, not a mechanism: two unrelated processes that move the same
+classes land on the same axis.
+
+It needs matplotlib and numpy.
 
 ### `split_composition.py`
 

@@ -744,6 +744,29 @@ soft, so a split just either side of one deserves the same caution.
 **On the MTBC tree:** every accepted split cleared its size-matched ceiling
 (2.1x to 721x), and the tiers came out 33 A, 28 B and 5 C. All five tier C
 splits sit in one lineage 4 clade.
+
+**An overview figure, optional.** Sixty rows of six proportions are hard to
+hold in the head, so `plot_spectrum_pca.py` puts every split's spectrum in
+one plane:
+
+```
+plot_spectrum_pca.py --spectra spectra.tsv --groups lineages.tsv \
+    --exclude node_1 --output spectrum_pca
+```
+
+`--groups` is any `node<TAB>group` file; [SCRIPTS.md](SCRIPTS.md#plot_spectrum_pcapy)
+has the one-liner that builds it for MTBC from `split_composition.tsv`.
+**Read** the grey cloud first: it is where the splits would land if they
+differed only in how many mutations each has, so a split inside it is not
+resolved from the average whatever else the figure suggests. Then read the
+loadings for what the axes mean, and the printed variance shares for whether
+the plane is most of the story. It describes rather than tests: the
+components are chosen to spread these splits apart.
+
+**On the MTBC tree:** PC1 carries 59% and PC2 20%, so the plane leaves a
+fifth out. PC1 is `CA|GT` and `CT|GA` up against `TG|AC` down, PC2 `TC|AG`
+up against `CG|GC` down. The splits separate by lineage, and 65 of 66 sit
+outside the noise cloud, up to 13x its radius.
 [Methods for step 10.](METHODS.md#step-10-rank-the-splits-before-interpreting-them)
 
 ## Step 11. Check what each split contains before claiming a mechanism
