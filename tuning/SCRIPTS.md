@@ -397,6 +397,7 @@ The last three need `--input_tree`, `--annotation`, `--reference` and
 | --- | --- |
 | `parent`, `chi_logged` | The subtree the split was found in, and its chi-squared, from the lines of `splits.log` above the bootstrap marker |
 | `chi2_residual`, `drivers`, `top_share`, `classes_80` | The split's `spectra.tsv` row against its parent's, as a 2 x K table (K = 6 folded classes when `spectra.tsv` has them, else 12). `drivers` lists the top three classes with `+` or `-` for the direction in the split and each class's share of the chi-squared. `classes_80` is how many classes it takes to reach 80% |
+| `tvd`, `tvd_null`, `tvd_excess` | The same two rows as a distance instead of a test: `tvd` is the total variation distance, the percentage of the split's mutations that would have to change class to match its parent. `tvd_null` is what two identical spectra show at these counts, and `tvd_excess` the remainder. With `--input_tree` the floor also counts recurrent sites, whose mutations are not independent draws |
 | `site`, `site_mutations`, `site_loss` | With `--input_tree`: among the split's `--top_sites` (default 5) most recurrent sites, the one whose removal from both rows loses the most chi-squared, and that fraction |
 | `support` | With `--bootstrap`: fraction of replicates splitting the node or one within `--neighbourhood` (default 10) node numbers |
 | `verdict` | `interpret`, or the flags it failed: `one class` (`top_share` >= `--one_class_share`, default 0.8), `one site` (`site_loss` >= `--one_site_loss`, default 0.5), `weak support` (`support` < `--min_support`, default 0.5) |
@@ -409,6 +410,17 @@ answers a different question: which classes separate the rows you will read.
 With `--input_tree`, each residual total is rebuilt from the tree and checked
 against `spectra.tsv`; a mismatch means a different tree or
 `--max_branch_length`, and is reported.
+
+Chi-squared mixes effect with size, so a small difference over many mutations
+outscores a large one over few; `tvd_excess` separates them and compares
+splits of any size. Exactly, `chi2_residual` = `n_eff` x D-squared with
+`n_eff` = n1.n2/(n1+n2), so the chi-squared is size times effect. `tvd` ranks
+the splits almost identically to that D (Spearman 0.94) and is the one a
+reader can act on. Subtracting `tvd_null` barely changes the ranking but
+changes the number: on the MTBC tree the floor is a fifth of the median raw
+`tvd` and nearly half of the smallest, so quote the excess, not the raw
+distance.
+
 
 **Branch hits.** A hit is a site inside a highlighted gene. Only
 nonsynonymous hits, stop gains included, count unless `--count all` is

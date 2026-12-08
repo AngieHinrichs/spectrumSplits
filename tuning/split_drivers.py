@@ -20,6 +20,18 @@ mistaken for biology.  This script does the reading:
      chi2_residual is not the logged chi-squared.  It answers a different
      question: which classes separate the rows you will actually read.
 
+     Chi-squared mixes effect with size: a small difference over many
+     mutations outscores a large one over few.  tvd_excess separates them.
+     tvd is the total variation distance, the percentage of the split's
+     mutations that would have to change class to match its parent, and it
+     does not grow with the counts.  Two identical spectra still differ by
+     chance, by more when the counts are smaller, so tvd_null gives what
+     chance alone produces at these counts and tvd_excess is the remainder.
+     With --input_tree the floor also counts recurrent sites, whose
+     mutations are not independent draws.  A tvd_excess below its own
+     tvd_null is a split whose spectrum barely separates from its parent's,
+     however large its chi-squared.
+
   2. ONE SITE?  With --input_tree, each split's residual mutations are
      counted by site, and for its --top_sites most recurrent sites the
      chi-squared is recomputed with that site removed from both rows.  If one
@@ -158,6 +170,74 @@ def drivers(a, b, classes):
     return total, ranked, n80
 
 
+def total_variation(a, b, classes):
+    """Total variation distance of two rows' class shares, as a percentage.
+
+    Half the summed absolute difference: the share of one row's mutations
+    that would have to change class to match the other's.  Unlike
+    chi-squared it does not grow with the counts, so it compares splits of
+    different sizes -- at the cost of saying nothing about significance.
+    """
+    ta, tb = sum(a[c] for c in classes), sum(b[c] for c in classes)
+    if ta <= 0 or tb <= 0:
+        return None
+    return 50.0 * sum(abs(a[c] / ta - b[c] / tb) for c in classes)
+
+
+def design_effect(sites, classes):
+    """How much recurrent sites inflate a class count's variance.
+
+    Mutations at one site are not independent draws: a site that recurs
+    tends to recur as the same class.  Counting each site as a cluster,
+    this is the ratio of the clustered variance to the multinomial one,
+    pooled over classes.  It is 1.0 when every site carries one mutation,
+    and rises toward the mean mutations per site as recurrence grows.
+    Mask well and it stays near 1; this measures what the mask left.
+    """
+    tot = collections.Counter()
+    for counter in sites.values():
+        tot.update(counter)
+    n = sum(tot.values())
+    if n <= 0:
+        return 1.0
+    p = {c: tot[c] / n for c in classes}
+    sp2 = sum(v * v for v in p.values())
+    den = n * (1.0 - sp2)
+    if den <= 0:
+        return 1.0
+    num = 0.0
+    for counter in sites.values():
+        m = sum(counter.values())
+        sq = sum(k * k for k in counter.values())
+        cp = sum(k * p.get(cl, 0.0) for cl, k in counter.items())
+        num += sq - 2.0 * m * cp + m * m * sp2
+    return max(1.0, num / den)
+
+
+def tvd_floor(a, b, classes, deff_a=1.0, deff_b=1.0):
+    """What total_variation two identical spectra show at these counts.
+
+    Each class's difference in share is about Normal(0, pbar(1-pbar)/n_eff),
+    whose mean absolute value is sqrt(2/pi) times its SD; halving the sum
+    over classes gives the expected distance.  n_eff is the inverse-variance
+    weight n1.n2/(n1+n2), each row's count first divided by its design
+    effect, so that recurrent sites lower it as they should.
+    """
+    ta, tb = sum(a[c] for c in classes), sum(b[c] for c in classes)
+    if ta <= 0 or tb <= 0:
+        return None
+    n1, n2 = ta / max(deff_a, 1e-9), tb / max(deff_b, 1e-9)
+    n_eff = n1 * n2 / (n1 + n2)
+    if n_eff <= 0:
+        return None
+    total = ta + tb
+    spread = 0.0
+    for c in classes:
+        pbar = (a[c] + b[c]) / total
+        spread += math.sqrt(max(pbar * (1.0 - pbar), 0.0) / n_eff)
+    return 50.0 * math.sqrt(2.0 / math.pi) * spread
+
+
 def residual_sites(tree, node_id, split_ids, max_branch_length):
     """Per-site class counts of a split's residual, as spectrumSplits counts.
 
@@ -260,11 +340,20 @@ def build_rows(args, spectra_lines, log_lines, reps=None, tree=None):
                "mutations": round(sum(counts[node].values())),
                "tips": tips[node]}
         if par is None or par not in counts:
-            row.update(chi2_residual=None, drivers="", top_share=None,
+            row.update(chi2_residual=None, tvd=None, tvd_null=None,
+                       tvd_excess=None, drivers="", top_share=None,
                        classes_80=None, site_loss=None, site=None,
                        site_mutations=None, support=None, verdict="root")
         else:
             total, ranked, n80 = drivers(counts[node], counts[par], classes)
+            deff_a = deff_b = 1.0
+            if tree is not None:
+                deff_a = design_effect(sites[node], classes)
+                deff_b = design_effect(sites[par], classes)
+            tv = total_variation(counts[node], counts[par], classes)
+            floor = tvd_floor(counts[node], counts[par], classes,
+                              deff_a, deff_b)
+            excess = None if tv is None or floor is None else tv - floor
             loss = pos = nsite = None
             if tree is not None:
                 loss, pos, nsite = site_loss(counts[node], counts[par],
@@ -275,7 +364,8 @@ def build_rows(args, spectra_lines, log_lines, reps=None, tree=None):
                 support = neighbourhood_support(
                     reps, node, args.neighbourhood) / len(reps)
             row.update(
-                chi2_residual=total,
+                chi2_residual=total, tvd=tv, tvd_null=floor,
+                tvd_excess=excess,
                 drivers=",".join(f"{c}{d}:{s:.2f}" for c, s, d in ranked[:3]),
                 top_share=ranked[0][1], classes_80=n80, site_loss=loss,
                 site=pos, site_mutations=nsite, support=support,
@@ -287,7 +377,8 @@ def build_rows(args, spectra_lines, log_lines, reps=None, tree=None):
     return classes, rows
 
 
-COLUMNS = ["node", "parent", "chi_logged", "chi2_residual", "mutations",
+COLUMNS = ["node", "parent", "chi_logged", "chi2_residual", "tvd", "tvd_null",
+           "tvd_excess", "mutations",
            "tips", "drivers", "top_share", "classes_80", "site", "site_mutations",
            "site_loss", "support", "verdict", "branch_mutations"]
 
@@ -324,13 +415,23 @@ def report(classes, rows, args, out):
               f"within +/-{args.neighbourhood} node numbers", file=out)
     else:
         print("  support:   not tested (needs --bootstrap)", file=out)
+    print("  tvd_excess: % of the split's mutations that would have to change "
+          "class to", file=out)
+    print("              match its parent, less what chance alone gives at "
+          "these counts", file=out)
+    if have_tree:
+        print("              (recurrent sites counted)", file=out)
+    else:
+        print("              (one mutation per site assumed; --input_tree "
+              "counts recurrence)", file=out)
     print(file=out)
-    head = ["node", "parent", "chi_logged", "mutations", "tips",
+    head = ["node", "parent", "chi_logged", "tvd_excess", "mutations", "tips",
             "top 3 classes (share of chi2)", "site", "site_loss", "support",
             "verdict"]
     table = [head]
     for r in rows:
         table.append([r["node"], r["parent"], fmt(r["chi_logged"], 1),
+                      fmt(r.get("tvd_excess")),
                       str(r["mutations"]), str(r["tips"]), r["drivers"],
                       fmt(r["site"]), fmt(r["site_loss"]),
                       fmt(r["support"]), r["verdict"]])
@@ -343,6 +444,22 @@ def report(classes, rows, args, out):
     print(file=out)
     print("  " + ", ".join(f"{v}: {k}" for v, k in counts.most_common()),
           file=out)
+    scored = [r for r in rows if r.get("tvd_excess") is not None]
+    if scored:
+        scored.sort(key=lambda r: -r["tvd_excess"])
+        hi, lo = scored[0], scored[-1]
+        print(f"  Furthest from its parent: {hi['node']} at "
+              f"{hi['tvd_excess']:.2f}% of its mutations; closest "
+              f"{lo['node']} at {lo['tvd_excess']:.2f}%.", file=out)
+        faint = [r for r in scored if r["tvd_excess"] < r["tvd_null"]]
+        if faint:
+            print(f"  {len(faint)} of {len(scored)} differ by less than their "
+                  f"own noise floor, so their spectra barely", file=out)
+            print("  separate from their parents' whatever the chi-squared: "
+                  + " ".join(r["node"] for r in faint), file=out)
+        else:
+            print(f"  All {len(scored)} differ by more than their own noise "
+                  "floor.", file=out)
     print(file=out)
     print(f"SPLITS TO INTERPRET ({len(keep)})", file=out)
     if not keep:
@@ -880,6 +997,34 @@ def selftest():
     classes = ["CA|GT", "CT|GA"]
     check(class_of("GT", classes) == "CA|GT", "GT folds into CA|GT")
 
+    ### Total variation: shares 0.3/0.7 against 0.6/0.4 move 30% of them.
+    tv = total_variation(a, b, ["x", "y"])
+    check(abs(tv - 30.0) < 1e-9, f"total variation {tv:.1f}% == 30%")
+    check(total_variation(a, a, ["x", "y"]) == 0.0, "a row against itself is 0")
+
+    ### Design effect: 1.0 with one mutation per site, large with a hot one.
+    two = ["A", "B"]
+    flat = {i: collections.Counter({"A" if i < 50 else "B": 1})
+            for i in range(100)}
+    check(abs(design_effect(flat, two) - 1.0) < 1e-9,
+          "design effect 1.0 when no site recurs")
+    hot = {0: collections.Counter({"A": 50})}
+    hot.update({i: collections.Counter({"B": 1}) for i in range(1, 51)})
+    dh = design_effect(hot, two)
+    check(abs(dh - 25.5) < 1e-9, f"design effect {dh:.1f} == 25.5 with a hot site")
+
+    ### The floor shrinks as 1/sqrt(counts), and a design effect raises it.
+    big = {"x": 50000, "y": 50000}
+    small = {"x": 500, "y": 500}
+    f_big = tvd_floor(big, big, ["x", "y"])
+    f_small = tvd_floor(small, small, ["x", "y"])
+    check(abs(f_small / f_big - 10.0) < 0.01,
+          f"100x the counts lowers the floor 10x ({f_small/f_big:.2f})")
+    check(abs(tvd_floor(big, big, ["x", "y"], 4.0, 4.0) / f_big - 2.0) < 1e-9,
+          "a design effect of 4 doubles the floor")
+    check(f_big < total_variation(a, b, ["x", "y"]),
+          "the floor is far below a real 30% difference")
+
     ### A tree where node_70's difference is one site's 40 C>T mutations.
     leaves_a = [FakeNode(f"a{i}", ["C10A", "G20T"]) for i in range(20)]
     hot = [FakeNode(f"h{i}", ["C500T"]) for i in range(40)]
@@ -925,6 +1070,11 @@ def selftest():
     check("one site" in rb["verdict"] and "weak support" not in rb["verdict"],
           f"verdict '{rb['verdict']}'")
     check(rb["branch_mutations"] == "A7G,T9C", "defining-branch mutations")
+    check(by["node_1"]["tvd_excess"] is None, "the root gets no distance")
+    check(rb["tvd"] > rb["tvd_null"] > 0 and
+          abs(rb["tvd"] - rb["tvd_null"] - rb["tvd_excess"]) < 1e-9,
+          f"tvd {rb['tvd']:.1f}% - floor {rb['tvd_null']:.1f}% "
+          f"= excess {rb['tvd_excess']:.1f}%")
     import io
     buf = io.StringIO()
     report(["CA|GT", "CT|GA", "TC|AG"], rows, args, buf)

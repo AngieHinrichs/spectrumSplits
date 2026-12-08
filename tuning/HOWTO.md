@@ -582,6 +582,14 @@ split_drivers.py --spectra spectra.tsv --splits_log splits.log \
   `weak support` that fewer than half the bootstrap replicates found it.
   The first two usually mean an artifact; annotate the `site` column's
   position as step 4 did.
+- **`tvd_excess`:** how far each split's spectrum sits from its parent's, as
+  the percentage of its mutations that would have to change class, less what
+  chance gives at those counts. Read it when `chi_logged` and the verdict
+  disagree: chi-squared grows with the number of mutations, so a large split
+  can out-score a small one that differs far more. The line under the table
+  names the furthest and closest splits, and any whose difference is smaller
+  than its own noise floor -- those barely separate from their parents
+  whatever their chi-squared.
 - **GENE NAME CHECK:** fix anything under "To fix" in the `--highlight` list
   and rerun.
 - **DEFINING-BRANCH ANNOTATION:** which `interpret` splits' defining branches
