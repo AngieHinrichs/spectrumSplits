@@ -22,7 +22,7 @@ Two independent questions, because they fail independently:
      MINUS every split already accepted inside it.  That shrinks across
      iterations, so using the search root's full size systematically inflates
      the size -- and therefore the null ceiling -- for every late-found
-     split, which penalises exactly the deep splits the low threshold was
+     split, which penalizes exactly the deep splits the low threshold was
      meant to reach.  On the 129k MTBC tree this understated the margin of
      node_44869 by a factor of 3.7 and moved 8 splits between tiers.
      searched_size() models the carving, and is validated against the exact
@@ -41,13 +41,13 @@ a consistent but weak difference.  Neither is reported as a single number.
 THE PLACEMENT WOBBLE.  Bootstrap replicates often place a real split one node
 up or down, so counting exact node IDs understates support.  Given
 --bootstrap_replicates (per-replicate membership) this is handled by asking,
-for each replicate, whether ANY node within --neighbourhood of the observed
+for each replicate, whether ANY node within --neighborhood of the observed
 node was split, which is a fraction of replicates and so cannot exceed 100%.
 Summing the per-node counts instead would double-count replicates and can
 exceed the number of replicates; that is an upper bound, not a support value,
 and this script will not print it.  Note also that numeric ID adjacency is a
 proxy for topological adjacency, not the same thing -- usher assigns IDs at
-read time in traversal order, so neighbours are usually but not always close.
+read time in traversal order, so neighbors are usually but not always close.
 
 Usage:
     split_confidence.py --splits_log splits.log --spectra spectra.tsv \
@@ -278,7 +278,7 @@ def node_number(node):
     return int(m.group(1)) if m else None
 
 
-def neighbourhood_support(reps, node, window):
+def neighborhood_support(reps, node, window):
     """Replicates splitting `node` or any node within `window` of its number.
 
     A fraction of replicates: each replicate counts once however many of its
@@ -327,8 +327,8 @@ def parse_args(argv=None):
                         "for late-found splits.")
     p.add_argument("--bootstrap_replicates",
                    help="per-replicate membership, 'replicate<TAB>node' per "
-                        "line; needed for neighbourhood support")
-    p.add_argument("--neighbourhood", type=int, default=10,
+                        "line; needed for neighborhood support")
+    p.add_argument("--neighborhood", type=int, default=10,
                    help="node-number window for wobble-tolerant support. "
                         "Default 10; 0 disables.")
     p.add_argument("--null_window", type=float, default=1.5,
@@ -387,16 +387,16 @@ def build_rows(args, log_lines, spectra_lines, null_lines,
         elif exact is not None:
             exact = float(exact)
         nb = None
-        if reps and args.neighbourhood > 0:
-            nb = 100.0 * neighbourhood_support(
-                reps, node, args.neighbourhood) / nreps
+        if reps and args.neighborhood > 0:
+            nb = 100.0 * neighborhood_support(
+                reps, node, args.neighborhood) / nreps
         best = nb if nb is not None else exact
         rows.append({
             "node": node, "search_root": parent[node],
             "clade_parent": true_parent.get(node, "NA"),
             "chi2": chi[node], "tested_in_mutations": size,
             "null_ceiling": ceil, "null_replicates": nnull, "margin": margin,
-            "support_exact": exact, "support_neighbourhood": nb,
+            "support_exact": exact, "support_neighborhood": nb,
             "tier": tier(margin, best, args.strong_margin,
                          args.strong_support),
         })
@@ -405,7 +405,7 @@ def build_rows(args, log_lines, spectra_lines, null_lines,
 
 COLUMNS = ["node", "search_root", "clade_parent", "chi2",
            "tested_in_mutations", "null_ceiling", "null_replicates",
-           "margin", "support_exact", "support_neighbourhood", "tier"]
+           "margin", "support_exact", "support_neighborhood", "tier"]
 
 
 def write_rows(rows, handle):
@@ -435,7 +435,7 @@ def main():
         return 2
     if args.bootstrap_support and args.bootstrap_replicates:
         print("note: both bootstrap inputs given; the per-replicate file is "
-              "used, since the aggregate cannot give neighbourhood support",
+              "used, since the aggregate cannot give neighborhood support",
               file=sys.stderr)
 
     def read(path):
@@ -472,9 +472,9 @@ def main():
     if nreps:
         print(f"  {nreps} bootstrap replicates; support is a percent of them",
               file=out)
-        if args.neighbourhood > 0:
-            print(f"  neighbourhood support allows the split to move "
-                  f"+-{args.neighbourhood} in node number; ID adjacency is a "
+        if args.neighborhood > 0:
+            print(f"  neighborhood support allows the split to move "
+                  f"+-{args.neighborhood} in node number; ID adjacency is a "
                   f"proxy for topology, so read it as an upper estimate",
                   file=out)
     disagree = [r for r in rows if r["clade_parent"] not in ("NA", None)
@@ -609,10 +609,10 @@ def selftest():
         "1\tnode_50\n", "1\tnode_51\n", "1\tnode_52\n", "2\tnode_51\n",
         "3\tnode_900\n",
     ])
-    nb = neighbourhood_support(reps, "node_50", 5)
+    nb = neighborhood_support(reps, "node_50", 5)
     exact = sum(1 for s in reps.values() if "node_50" in s)
     check(len(reps) == 3 and nb == 2 and nb <= len(reps) and exact == 1,
-          "neighbourhood support counts replicates once, never summing nodes")
+          "neighborhood support counts replicates once, never summing nodes")
 
     ### 7. An unknown margin or support must not be read as passing.
     check(tier(10.0, 90.0, 5, 70) == "A" and tier(10.0, 10.0, 5, 70) == "B"
@@ -635,7 +635,7 @@ def selftest():
     check(nreps == 3 and len(rows) == 2
           and abs(by["node_5"]["margin"] - 1000.0 / 20.0) < 1e-9
           and abs(by["node_5"]["support_exact"] - 200.0 / 3) < 1e-6
-          and abs(by["node_5"]["support_neighbourhood"] - 100.0) < 1e-6
+          and abs(by["node_5"]["support_neighborhood"] - 100.0) < 1e-6
           and by["node_5"]["tier"] == "A",
           "end to end: margin, support and tier for a strong split")
     ### node_9 was tested inside node_5, so its size is node_5's subtree (50)

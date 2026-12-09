@@ -448,7 +448,7 @@ def permute_sites(tree, rng, modal):
 # --------------------------------------------------------------------------
 
 def own_spectra(tree, types, ncat, fold_map, max_branch_length):
-    """Per-branch spectrum vectors, honouring --max_branch_length."""
+    """Per-branch spectrum vectors, honoring --max_branch_length."""
     n = len(tree.node_ids)
     out = [None] * n
     zero = [0] * ncat

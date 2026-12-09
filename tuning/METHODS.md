@@ -228,7 +228,7 @@ strains sit in it.
 none of them was among the divergence prune's 60. `matUtils summary` on the
 result reports 128,918 samples, down from 129,254: exactly 336 fewer.
 
-A label only finds what was labelled. A lab stock with no distinguishing
+A label only finds what was labeled. A lab stock with no distinguishing
 label, such as an H37Rv derivative filed under the lineage 4.9 it belongs
 to, stays in, so look through the clade labels for anything else that names
 a lab or vaccine strain before settling the pattern.
@@ -255,7 +255,7 @@ next one. Its sections match the tables below:
 | 2. Terminal branches >= 250 vs. removals | median terminal / tips >= 250 / pruned |
 | 3. Prunings at internal nodes | tip terminals / stem / internal below |
 | 4. Surviving parents of pruned subtrees | the parents in "Where the pruned samples sat" |
-| 5. Unlabelled samples | the unlabelled-parent counts and run table |
+| 5. Unlabeled samples | the unlabeled-parent counts and run table |
 
 It lists every clade, while the tables here leave out the small ones.
 Clades are collapsed to their first dot-separated part (`--depth 0` keeps full
@@ -328,10 +328,10 @@ would have done. `node_5010` is the same, carried by its 528-, 584- and
 have terminal branches of 0, 1 and 105, none of them over the threshold, and
 it was removed as a *clade*, at an ancestral node whose subtree ratio crossed
 250 on the strength of its **stem**: 863 mutations, against 193 in the
-subtree below it. `node_5009`, two unlabelled genomes at 190 and 198 inside
-the lineage 6 neighbourhood, went the same way on a 410-mutation stem.
+subtree below it. `node_5009`, two unlabeled genomes at 190 and 198 inside
+the lineage 6 neighborhood, went the same way on a 410-mutation stem.
 
-So one threshold produces two behaviours. Firing on a terminal branch, it
+So one threshold produces two behaviors. Firing on a terminal branch, it
 removes an individually divergent genome, which is roughly the intent. Firing
 on an internal node, it removes a small clade on a long stem -- and for a clade
 near the root, the stem length is set by where the root was placed. This tree
@@ -355,7 +355,7 @@ topology elsewhere nor the global spectrum. The reason to record it is that it
 is the clearest instance of stem-driven pruning, and it was visible only
 because lineage 8's own branches are short. Without splitting removals by
 terminal versus internal node, `node_5009` would have gone unnoticed among the
-unlabelled removals.
+unlabeled removals.
 
 This is what to fix if you replace the criterion, and it sets what "relative"
 should mean: compare a node's **stem against the subtree below it**, not
@@ -374,7 +374,7 @@ is an outlier against its own clade's divergence rather than against the whole
 tree. That would have kept lineage 8 while still catching the 909-mutation
 genome sitting among close relatives.
 
-Unlabelled samples deserve a look too. The 14 `None` here were removed at 35x
+Unlabeled samples deserve a look too. The 14 `None` here were removed at 35x
 the overall rate and cannot be placed from the clade file alone, so whether
 they were poor genomes or simply unclassified divergent ones is unresolved.
 
@@ -383,15 +383,15 @@ they were poor genomes or simply unclassified divergent ones is unresolved.
 Follow up the per-clade rates by asking *where* in the tree the removals were,
 which the prune report gives for free: its first column is the parent of each
 pruned subtree, and that parent survives. The tips under each parent, joined
-against the `--sample-clades` table, say what the removed samples' neighbours
+against the `--sample-clades` table, say what the removed samples' neighbors
 were; `prune_clade_check.py --input_tree` lists them (by hand, it is one
 `matUtils extract -I <parent> -u` per distinct parent).
 
-On the MTBC tree the 14 unlabelled removals sat under 9 parents, and 8 of the 9
+On the MTBC tree the 14 unlabeled removals sat under 9 parents, and 8 of the 9
 were large ordinary clades -- 2,601 tips of `lineage1.2.1.2.1`, 11,385 of
 `lineage3`, 36,716 of `lineage4`, and so on -- with the pruned samples as
 isolated oddballs inside normal diversity. That is the pattern the filter is
-*for*: it triggers on a spike against near-identical neighbours, and these were
+*for*: it triggers on a spike against near-identical neighbors, and these were
 spikes. So the pruning question closes. It also settles the lineage 8 worry in
 the other direction: 3 samples could never clear `--min_mutations` at any
 threshold, and removing 3 tips changes neither the topology elsewhere nor the
@@ -399,25 +399,25 @@ global spectrum. The filter's logic is wrong in principle -- step 2 shows it
 fires on a clade's stem, which near the root is set by the rerooting rather
 than by the genomes -- and on this tree it cost nothing.
 
-The ninth parent was a 91-tip clade whose tips are **all unlabelled**, which
-raised the question of the other 853 unlabelled samples that survive pruning.
+The ninth parent was a 91-tip clade whose tips are **all unlabeled**, which
+raised the question of the other 853 unlabeled samples that survive pruning.
 The sample table answers it without touching the tree, since `matUtils summary
 -s` reports each sample's parent node, and usher numbers nodes in traversal
 order so a clade occupies a contiguous range:
 
 | | |
 | --- | --- |
-| parents holding at least one unlabelled sample | 492 |
-| ...that also hold a labelled sample | 0 |
-| contiguous unlabelled runs of 5+ samples | 11, covering 857 of 867 |
+| parents holding at least one unlabeled sample | 492 |
+| ...that also hold a labeled sample | 0 |
+| contiguous unlabeled runs of 5+ samples | 11, covering 857 of 867 |
 
 (Counted on the unpruned tree, as is everything here; the pruned tree gives
 480 parents.)
 
 **Do not read the zero as a discovery.** It is close to tautological: lineage
-barcodes define monophyletic clades, so a sample is unlabelled exactly when its
-whole clade lacks a barcode, which makes unlabelled samples monophyletic by
-construction. The zero describes the labelling scheme, not the data. (Said
+barcodes define monophyletic clades, so a sample is unlabeled exactly when its
+whole clade lacks a barcode, which makes unlabeled samples monophyletic by
+construction. The zero describes the labeling scheme, not the data. (Said
 plainly because the first reading here was that it implied a hidden taxon, and
 it does not.)
 
@@ -436,7 +436,7 @@ largest; `prune_clade_check.py` lists all 11):
 Every run is embedded between named lineages, most of them lineage 4
 sublineages. Nothing sits basal, nothing sits outside the named diversity. So
 these are ordinary MTBC genomes in sublineages the barcode set does not name --
-an annotation gap, not an outgroup and not contamination. The 633 unlabelled
+an annotation gap, not an outgroup and not contamination. The 633 unlabeled
 samples inside splits are contributing normally, and the splits need no
 revision on their account.
 
@@ -630,7 +630,7 @@ nothing to splits, because both sides of every split share it. So the
 verdict rests on how much F varies between clades. That is measured two
 ways: as chi2/df around the clades' weighted mean, and as the z of the most
 extreme clade against the rest. Each clade's F is the mean of its two arms,
-so a clade whose mutations sit more on one arm is not penalised.
+so a clade whose mutations sit more on one arm is not penalized.
 
 The clades are the tree's annotated lineages, each holding the mutations
 below it that no smaller annotated lineage claims, and only those big enough
@@ -999,7 +999,7 @@ How-to: [Step 8. Run the search with bootstrap, and check where it saturates](HO
 2x the size-matched ceiling for subtrees under 700k (about 15, step 7), not
 2x the whole-tree p95 (53). A threshold set at the
 root would reject splits that clear their own null several times over. The
-low threshold costs nothing in rigour, because step 10 scores every accepted
+low threshold costs nothing in rigor, because step 10 scores every accepted
 split against the null for its own size and ranks it by that margin.
 
 **One run does both jobs, in order.** It first does the ordinary search: a
@@ -1056,7 +1056,7 @@ of those per split, and labels it `interpret` only when it passes all three:
   both rows in turn. Flagged when one removal takes away half the
   chi-squared or more (`--one_site_loss`).
 - **weak support**: fewer than half the bootstrap replicates split the node,
-  or one within 10 node numbers of it (`--min_support`, `--neighbourhood`,
+  or one within 10 node numbers of it (`--min_support`, `--neighborhood`,
   the same window as step 10).
 
 **How far each split sits from its parent.** `chi2_residual` answers whether
@@ -1072,7 +1072,7 @@ class to match its parent. It does not grow with the counts, so it compares
 splits of any size.
 
 Two identical spectra still differ by chance, by more when the counts are
-smaller, so a raw distance favours the small splits. `tvd_null` is what
+smaller, so a raw distance favors the small splits. `tvd_null` is what
 chance alone gives: each class's difference in share is about
 Normal(0, pbar(1-pbar)/`n_eff`), whose mean absolute value is sqrt(2/pi)
 times its SD, and halving the sum over classes gives the expected distance.
@@ -1150,7 +1150,7 @@ branch cannot separate a mechanism from everything else that defines its
 lineage.
 
 *Worked example.* The search accepted 66 splits below the root. 61 were
-labelled `interpret`. Four were one class: three driven by C>A|G>T,
+labeled `interpret`. Four were one class: three driven by C>A|G>T,
 `node_7938` (83% of its chi-squared), `node_76364` (85%) and `node_72843`
 (81%), and one by T>G|A>C, `node_47761` (82%). One had weak support:
 `node_69899` (48%). No split hung on one site. The largest loss from removing
@@ -1213,7 +1213,7 @@ has splits below it.
 
 *Worked example.* Every split carrying a repair-gene result in
 BRANCH HITS, and the two that step 9 points to, turned out to be a
-recognised lineage. Three pairs of them are nested (checked with `comm -12`
+recognized lineage. Three pairs of them are nested (checked with `comm -12`
 on the sorted sample files):
 
 | split | clades | samples | `Number_Tips` | hit on its branch |
@@ -1406,7 +1406,7 @@ is the luck of the search order, not something to rely on.
 
 Getting this wrong is not a rounding error and not conservative in any useful
 sense: using the search root's full size inflates the size, and so the null
-ceiling, for every *late-found* split — which penalises precisely the deep
+ceiling, for every *late-found* split — which penalizes precisely the deep
 splits a low `--min_chi` was meant to reach. On this tree it understated
 `node_44419` by 1.4x (3.7x instead of 5.3x), and `node_49823`, `node_4563`
 and `node_52706` by nearly as much. It moved three splits down a tier:
@@ -1438,7 +1438,7 @@ The `tier` column combines the two measures into one label per split:
 | C | < 5x | < 70% | Do not build on it. Report it, if at all, as marginal |
 
 The thresholds are `--strong_margin` (default 5) and `--strong_support`
-(default 70). Support is the neighbourhood figure when
+(default 70). Support is the neighborhood figure when
 `--bootstrap_replicates` is given and the exact one otherwise, and an input
 that is missing never passes: without bootstrap replicates no split can be
 tier A. The tiers are a reading aid, not a test. A split at 4.9x and 69% is
@@ -1460,7 +1460,7 @@ the other, so run both.
 Replicates often place a real split one node up or down, so counting exact
 node IDs understates support, sometimes drastically. Given
 `--bootstrap_replicates` the script asks, per replicate, whether *any* node
-within `--neighbourhood` was split, which is a fraction of replicates and
+within `--neighborhood` was split, which is a fraction of replicates and
 cannot exceed 100%.
 
 How much this matters: `node_14331`, the Beijing clade, has a margin of 409x
@@ -1476,12 +1476,12 @@ those sums ran to 188% for `node_14331` and 138% for `node_36254` —
 which does demonstrate the wobble is real, but is an upper bound and not a
 support value. The aggregate `uniq -c` file is enough for exact support only;
 the per-replicate `bootstrap_by_replicate.tsv` that [HOWTO step 10](HOWTO.md#step-10-rank-the-splits-before-interpreting-them)'s first loop makes is
-what the neighbourhood calculation needs.
+what the neighborhood calculation needs.
 
-Two caveats on the neighbourhood number. Node-ID adjacency is a proxy for
+Two caveats on the neighborhood number. Node-ID adjacency is a proxy for
 topological adjacency, not the same thing — usher assigns IDs in traversal
-order at read time, so neighbours are usually close but need not be. It can
-err either way. It can credit a split with a neighbour that is really a
+order at read time, so neighbors are usually close but need not be. It can
+err either way. It can credit a split with a neighbor that is really a
 different clade, so read it as an upper estimate, and treat exact support as
 the floor. And it can miss a wobble that lands farther away. `node_4563`,
 lineage 5, is missing from 41 of the 100 replicates, and in 20 of those the
@@ -1489,7 +1489,7 @@ split went to `node_4644`, `node_4645` or `node_4647` instead: 81 to 84 node
 numbers away, outside the window, but all inside `node_4563`'s clade (all
 376, 300 and 240 of their samples). Its 59% is an underestimate.
 
-So a split with low exact support and *no* neighbour picking up the signal
+So a split with low exact support and *no* neighbor picking up the signal
 is not necessarily a site-driven artifact. `node_3548`, La3, has 69% on both
 measures, and in none of the 31 replicates that lack it was any node within
 300 numbers of it split instead, except `node_3775` and `node_3777` inside it
@@ -1500,7 +1500,7 @@ from about a third of the position resamples. Low support without wobble
 says the split rests on fewer positions than its margin suggests. It is
 worth a look, not a verdict.
 
-The 5 splits in tier C have neighbourhood support of 48% to 68% on margins of
+The 5 splits in tier C have neighborhood support of 48% to 68% on margins of
 2.1x to 4.4x, so they are weak on both axes rather than rescued or condemned
 by either. One of them, `node_69899`, is the split step 8's
 `split_drivers.py` flagged for weak support. All five lie inside
@@ -1527,20 +1527,20 @@ Three choices in it change what the figure shows.
 **Compositional, not raw.** A spectrum is six proportions summing to 1, so
 the six are not free: one class can only rise if others fall. A
 decomposition of the raw proportions reports that constraint, and the
-largest class's variance, as structure. The default takes the centred
+largest class's variance, as structure. The default takes the centered
 log-ratio first (Aitchison's treatment for compositional data): each class
 against the geometric mean of all six, which is how step 12 already reads a
 shift. The difference on this tree is not cosmetic. On the raw proportions
 PC1 takes 79.4% of the variance and is mostly `CT|GA`, which is half of all
 mutations and so has the largest absolute variance whatever is happening.
-On the centred log-ratio PC1 takes 59.0%, and reads as a contrast rather
+On the centered log-ratio PC1 takes 59.0%, and reads as a contrast rather
 than as one class. The clr rows sum to zero, so six classes give five
 components, not six.
 
 **Weighted by counts.** The splits' totals run from about 3,200 to 219,000
 mutations, so an unweighted decomposition lets the noisiest rows set the
 axes. Each split is weighted by its own total. Its score is still the
-unweighted centred row projected on those axes, so where a point sits does
+unweighted centered row projected on those axes, so where a point sits does
 not depend on how heavily it counted toward choosing them.
 
 **A null behind it.** Any sixty points in two dimensions look structured.
@@ -1771,7 +1771,7 @@ plot_split_contexts.py --prefix split_contexts
 ```
 
 - `split_contexts_overview.pdf`: excess against split size, one panel per
-  run, over the grey cloud of random clades. This is the `ctrl_p` comparison
+  run, over the gray cloud of random clades. This is the `ctrl_p` comparison
   drawn out. The summary splits stand clear of the cloud. The crosses on the
   right are the large splits that can't be judged, `node_57208` at excess 5
   among them, where the cloud runs out.
@@ -1783,7 +1783,7 @@ plot_split_contexts.py --prefix split_contexts
   where one site carries 20% or more of the split's count. None of the named
   contexts has one, but several others do, mostly T>A: read those bars as one
   site each.
-- `split_contexts_heatmap.pdf`: every split by every context, coloured by
+- `split_contexts_heatmap.pdf`: every split by every context, colored by
   signed √(G contribution), with cells below nominal significance drawn
   neutral. It shows what the profiles can't: contexts that recur across
   splits, such as G[T>G]G in `node_21970`, `node_71721`, `node_54603` and
@@ -2169,7 +2169,7 @@ so the p values will not match the 6-class run digit for digit. It adds
 `shape_p_<class>`: does the class's mix of contexts change below the hit? It
 compares each context's share *of its class*, hit child against siblings, so
 it asks where the class shift falls, not whether there is one. The test does
-not penalise a shift spread in proportion across contexts: in the self-test, a
+not penalize a shift spread in proportion across contexts: in the self-test, a
 3× rise of a whole class gave shape p < 0.05 in none of 30 trees while its
 class test fired in all of them. A version built on the overall shifts got
 this wrong 40% of the time, because a class that really rises has noisier
@@ -2207,7 +2207,7 @@ proportional shift.)
 *Worked example*, `dnaE2`, 10,000 permutations, about 25 seconds and 1 GB per run. The
 class result reproduces: `CG|GC` p 0.0001 and `CT|GA` p 0.0003 (internal
 hits: 0.005 and 0.007), on the same 1,109 informative events worth 54
-effective ones. The context breakdown does not localise the shift:
+effective ones. The context breakdown does not localize the shift:
 
 | | shape p, `CG\|GC` | shape p, `CT\|GA` | shape p, all six |
 |---|---|---|---|
@@ -2252,27 +2252,27 @@ There are two ways it could:
 ### What the tree can show
 
 `resistance_spectra.py` takes the graded variants of the chosen confidence
-groups from the catalogue, and keeps those one single-nucleotide
+groups from the catalog, and keeps those one single-nucleotide
 substitution can make:
 
 - missense, stop-gained, start-lost and stop-lost codon changes;
 - upstream (`c.-N`) and rRNA (`n.N`) changes.
 
-Two of the catalogue's rules reach past the variants it lists:
+Two of the catalog's rules reach past the variants it lists:
 
 - a graded `GENE_LoF` row covers every stop-gained or start-lost
   substitution in the gene;
 - a graded `RRDR` row covers every missense substitution in `rpoB` codons
   426 to 452.
 
-A variant the catalogue grades explicitly keeps its own grade, even where a
+A variant the catalog grades explicitly keeps its own grade, even where a
 rule would say otherwise. Frameshifts, in-frame indels and gene deletions
 are invisible, which matters most for the drugs whose resistance comes
 mostly from losing a gene: ethionamide (`ethA`), pyrazinamide (`pncA`),
 streptomycin (`gid`).
 
-Each substitution in a catalogue gene, or upstream of it, is named against
-its parent's genome, reconstructed down the tree, as the catalogue would
+Each substitution in a catalog gene, or upstream of it, is named against
+its parent's genome, reconstructed down the tree, as the catalog would
 name it (`rpoB_p.Ser450Leu`). A lineage whose codon differs from H37Rv's
 then gets the name its isolates would get.
 
@@ -2315,9 +2315,9 @@ with the rest of the tree's:
 - `llr` asks whether the split's spectrum predicts how they differ.
   - The rest's variant shares `q` are reweighted by `rho`, the ratio of
     each variant's rate under the split's spectrum to its rate under the
-    rest's, and renormalised to `q'`.
+    rest's, and renormalized to `q'`.
   - `llr` is the sum over the split's events of `log(q'/q)`. It is positive
-    when the events lean towards the variants the split's spectrum favours.
+    when the events lean towards the variants the split's spectrum favors.
   - `llr_expected` = n KL(q' || q) is the llr the events would give if the
     spectrum were all that differed. Near zero, the spectrum can't move the
     composition enough to see.
@@ -2340,7 +2340,7 @@ the spectrum responsible in 27 to 34 cases out of 100. Instead,
   all splits.
 
 The question becomes: does the composition lean towards the variants this
-spectrum favours more than towards a random reassignment of the same
+spectrum favors more than towards a random reassignment of the same
 ratios? In the same simulation that called a spectrum effect in 2 to 4
 cases out of 100. The per-drug total of llr is tested on the same
 permutations.
@@ -2353,11 +2353,11 @@ permutations for its p values to get small.
 
 ### On the MTBC tree
 
-The run used WHO catalogue 3rd edition groups 1 and 2, the round-4 masks,
+The run used WHO catalog 3rd edition groups 1 and 2, the round-4 masks,
 `--fold`, `--max_branch_length 250` and 10,000 permutations.
 
 **What is visible.** One substitution can make only part of what the
-catalogue grades:
+catalog grades:
 
 | Drug | SNV-type rows | Graded rows |
 | --- | --- | --- |
@@ -2397,7 +2397,7 @@ hundred events. The top variants follow lineage: `rpsL` K43R in lineage
 | Internal branches | 129 | 1e-4 |
 
 So the splits' resistance variants lean, on the whole, towards what their
-spectra favour. Few splits carry it on their own at q < 0.05:
+spectra favor. Few splits carry it on their own at q < 0.05:
 
 - **All branches:** lineage 4.5 (`node_69238`), lineage 3 (`node_36254`),
   and lineage 2.2.1 (`node_14336`, `node_21897`).
@@ -2507,7 +2507,7 @@ this split's rate unusual for a clade of its size", and it is wide.
 The same statistic is computed per class, each with its own controls. The
 class differences d_k = mean_S,k - mean_out,k say where a rate change
 lies. They add up to the total, and the summary prints the largest as
-fractions of the sisters' mean depth. `mix` summarises them:
+fractions of the sisters' mean depth. `mix` summarizes them:
 
   mix = 1 - |Σ d_k| / Σ |d_k|
 
@@ -3104,7 +3104,7 @@ and `--min_chi 30` no longer accepts it. This is the loss the re-mask was
 meant to cause: the split rested partly on an artifact.
 
 `node_45190` (lineage 4.1.2.1, 9,881 samples, tier C at 2.45x and 67%
-support) lost to a neighbour. Its own residual barely changed: 150,527
+support) lost to a neighbor. Its own residual barely changed: 150,527
 mutations against 150,584. But it is tested against the rest of its parent's
 row, and that row grew from 66,371 mutations to 71,372. The 5,001 extra came
 from `node_51974` (lineage 4.1.1.1), which the new search found one node

@@ -24,7 +24,7 @@ Reports:
     the replication arms, for genomes without a single origin and terminus
     (eukaryotic chromosomes, which fire many origins)
   * with --reference: the 96-class trinucleotide context spectrum, with
-    flanks taken from each mutation's parent genome, normalised by how often
+    flanks taken from each mutation's parent genome, normalized by how often
     each trinucleotide occurs, and the count floors a context test needs
     (see trinucleotide.py; --mask makes masked flanks unknown).  As
     for the other scripts, without --fold the 192 forward-strand classes,
@@ -263,7 +263,7 @@ def gc_skew_extremes(seq):
 def forward_is_leading(pos, origin, terminus):
     """True if the forward strand is the leading strand at pos.
 
-    That is the arm replicated travelling forward from the origin to the
+    That is the arm replicated traveling forward from the origin to the
     terminus, wrapping around the end of a circular genome when the origin
     lies past the terminus.
     """
@@ -1038,7 +1038,7 @@ def main():
             print(("" if no_rep else "    ") + "that cancels in the GLOBAL SPECTRUM.  Near-equal global pairs do", file=out)
             print("    not show that no such process exists.", file=out)
             print("  * spectrumSplits.py counts forward-strand types, so the same", file=out)
-            print("    cancellation happens inside every clade whose mutations span both", file=out)
+            print("    cancelation happens inside every clade whose mutations span both", file=out)
             print(f"    {'gene strands' if no_rep else 'arms'}.  A clade-to-clade difference "
                   "in this asymmetry is invisible", file=out)
             print("    with or without --fold; unfolding adds degrees of freedom that", file=out)

@@ -5,8 +5,8 @@ One column per class given to --class (comma-separated), each with:
 
   top     Every gene in the list, both effect sets: the shift in the class
           (x, percentage points, hit child minus siblings) against the
-          omnibus -log10 p (y).  Nonsynonymous hits in colour, the
-          synonymous control in grey.  A dashed line marks 0.05 over the
+          omnibus -log10 p (y).  Nonsynonymous hits in color, the
+          synonymous control in gray.  A dashed line marks 0.05 over the
           number of genes, a dotted one the smallest p the permutations can
           give.  The control cloud should sit below the line; a gene beyond
           it is the result.
@@ -39,17 +39,17 @@ import csv
 import math
 import sys
 
-### Reference palette (light mode): one hue for the result, neutral grey for
-### the control, text in ink rather than series colour.
+### Reference palette (light mode): one hue for the result, neutral gray for
+### the control, text in ink rather than series color.
 BLUE = "#2a78d6"
-GREY = "#9b9a95"
+GRAY = "#9b9a95"
 NULL_FILL = "#d9d8d3"
 INK = "#0b0b0b"
 INK_2 = "#52514e"
 INK_3 = "#8a8984"
 SURFACE = "#ffffff"
 EFFECTS = (("nonsynonymous", "nonsynonymous hits", BLUE),
-           ("synonymous", "synonymous hits (control)", GREY))
+           ("synonymous", "synonymous hits (control)", GRAY))
 
 
 def read_summary(path):
@@ -116,7 +116,7 @@ def panel_a(ax, summary, cls, gene, labels, n_perm, title):
     n_genes = len(genes)
     handles = {}
     placed = []
-    for es, name, colour in reversed(EFFECTS):
+    for es, name, color in reversed(EFFECTS):
         xs, ys, names = [], [], []
         for g in genes:
             r = summary.get((es, g))
@@ -128,7 +128,7 @@ def panel_a(ax, summary, cls, gene, labels, n_perm, title):
             xs.append(100 * d)
             ys.append(-math.log10(p))
             names.append(g)
-        handles[es] = ax.scatter(xs, ys, s=38, color=colour,
+        handles[es] = ax.scatter(xs, ys, s=38, color=color,
                                  edgecolors=SURFACE, linewidths=0.8,
                                  zorder=3, label=name)
         if es == "nonsynonymous":
@@ -173,10 +173,10 @@ def panel_b(axes, rows, cls):
     edges_n = 60
     width = (hi - lo + 2 * pad) / edges_n
     bins = [lo - pad + i * width for i in range(edges_n + 1)]
-    for ax, (label, null, obs, p, colour, k, eff) in zip(axes, rows):
+    for ax, (label, null, obs, p, color, k, eff) in zip(axes, rows):
         ax.hist(null, bins=bins, color=NULL_FILL, edgecolor=SURFACE,
                 linewidth=0.5)
-        ax.axvline(obs, color=colour, lw=2)
+        ax.axvline(obs, color=color, lw=2)
         side = 1 if obs >= sorted(null)[len(null) // 2] else -1
         ax.annotate(f"observed {obs:+.2f}\np = {fmt_p(p)}", (obs, 1.0),
                     xycoords=("data", "axes fraction"), xytext=(6 * side, -2),
@@ -260,13 +260,13 @@ def main():
         if not nulls:
             return None, 0
 
-        def row(summ, nl, es, label, colour):
+        def row(summ, nl, es, label, color):
             r = summ.get((es, args.gene))
             if not r or es not in nl:
                 return None
             return (label, [100 * x for x in nl[es]],
                     100 * float(r[f"diff_{cls}"]), float(r[f"p_{cls}"]),
-                    colour, int(r["informative"]),
+                    color, int(r["informative"]),
                     num(r.get("effective_events")))
 
         rows = [row(summary, nulls, "nonsynonymous",
@@ -277,7 +277,7 @@ def main():
                             "nonsynonymous",
                             "nonsynonymous, internal hits only", BLUE))
         rows.append(row(summary, nulls, "synonymous",
-                        "synonymous, all hits (control)", GREY))
+                        "synonymous, all hits (control)", GRAY))
         return [r for r in rows if r], len(nulls.get("nonsynonymous", []))
 
     per_class = []
@@ -309,7 +309,7 @@ def main():
             ax.sharex(axes_b[0])
         panel_b(axes_b, rows, cls)
         axes_b[0].set_title(f"{letters[len(classes) + j]}   {args.gene} "
-                            f"against its permutation null (grey)",
+                            f"against its permutation null (gray)",
                             loc="left", fontsize=10.5,
                             color=INK, fontweight="bold", pad=16)
     fig.legend([h for h, _n in legend], [n for _h, n in legend],

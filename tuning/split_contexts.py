@@ -160,10 +160,10 @@ def parse_args(argv=None):
                    help="Contexts to list per split in each run's detailed "
                         "listing (default 3)")
     p.add_argument("--composition", default=None,
-                   help="split_composition.py --output, for each summarised "
+                   help="split_composition.py --output, for each summarized "
                         "split's clades")
     p.add_argument("--summary_top", type=int, default=0,
-                   help="Summarise only the N splits passing both runs with "
+                   help="Summarize only the N splits passing both runs with "
                         "the lowest all-branch ctrl_p (default 0: all)")
     p.add_argument("--summary_contexts", type=int, default=2,
                    help="Contexts per split in the summary (default 2)")
@@ -803,7 +803,7 @@ def summarize(all_rows, int_rows, args, sch, comp=None):
     Returns (rows, n_both, only_all, only_internal, one_site): rows sorted by
     all-branch excess, after --summary_top, if set, keeps the lowest
     all-branch ctrl_p;
-    one_site lists (node, context, share, site) for summarised contexts whose
+    one_site lists (node, context, share, site) for summarized contexts whose
     top site carries --one_site or more.
     """
     by_int = {r["node"]: r for r in int_rows}

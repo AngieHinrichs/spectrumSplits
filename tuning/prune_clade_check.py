@@ -20,7 +20,7 @@ Tables written (markdown, to stdout):
      a terminal branch >= threshold, how many were pruned, and how many of
      those went by a terminal-branch crossing vs. an internal-node crossing.
      A clade with pruned > tips >= threshold lost samples through an internal
-     node -- the stem-driven behaviour METHODS.md step 2 describes.
+     node -- the stem-driven behavior METHODS.md step 2 describes.
   3. Internal-node prunings: each pruned subtree rooted at an internal node,
      with its subtree mutation total (ratio x tips), the sum of its tips'
      terminal branches, and the remainder (stem + internal branches).  With
@@ -28,9 +28,9 @@ Tables written (markdown, to stdout):
   4. (needs --input_tree) Where the pruned samples sat: for each surviving
      parent of a pruned subtree, the number of tips under it and its
      commonest clades.
-  5. Unlabelled samples: how many parents hold an unlabelled sample, how many
-     of those also hold a labelled one, and the contiguous runs of unlabelled
-     samples in node-number order with the labelled lineage on either side.
+  5. Unlabeled samples: how many parents hold an unlabeled sample, how many
+     of those also hold a labeled one, and the contiguous runs of unlabeled
+     samples in node-number order with the labeled lineage on either side.
      Usher numbers nodes in traversal order, so a clade occupies a contiguous
      range of parent node numbers.
 
@@ -48,7 +48,7 @@ import statistics
 import sys
 from collections import Counter, defaultdict
 
-UNLABELLED = "None"
+UNLABELED = "None"
 
 
 def parse_args():
@@ -67,7 +67,7 @@ def parse_args():
                    help="collapse clade names to this many dot-separated parts "
                         "(0 = full name; default 1)")
     p.add_argument("--min_run", type=int, default=5,
-                   help="minimum size of an unlabelled run to list (default 5)")
+                   help="minimum size of an unlabeled run to list (default 5)")
     p.add_argument("--input_tree",
                    help="unpruned tree; adds exact stems and parent subtree sizes (needs bte)")
     p.add_argument("--exclude", default="",
@@ -82,7 +82,7 @@ def node_number(node_id):
 
 
 def collapse(clade, depth):
-    if depth <= 0 or clade == UNLABELLED:
+    if depth <= 0 or clade == UNLABELED:
         return clade
     return ".".join(clade.split(".")[:depth])
 
@@ -110,7 +110,7 @@ def read_clades(path, exclude):
             fields = line.rstrip("\n").split("\t")
             if fields[0] in exclude:
                 continue
-            clade[fields[0]] = fields[1] if len(fields) > 1 and fields[1] else UNLABELLED
+            clade[fields[0]] = fields[1] if len(fields) > 1 and fields[1] else UNLABELED
     return clade
 
 
@@ -154,9 +154,9 @@ def main():
 
     missing = set(terminal) - set(full_clade)
     if missing:
-        print(f"warning: {len(missing)} samples have no clade; counted as {UNLABELLED}",
+        print(f"warning: {len(missing)} samples have no clade; counted as {UNLABELED}",
               file=sys.stderr)
-    full_clade = {s: full_clade.get(s, UNLABELLED) for s in terminal}
+    full_clade = {s: full_clade.get(s, UNLABELED) for s in terminal}
     clade = {s: collapse(c, args.depth) for s, c in full_clade.items()}
 
     pruned_by = {}  # sample -> "terminal" | "internal"
@@ -262,35 +262,35 @@ def main():
         table(["parent", "pruned", "pruned clades", "tips under parent", "commonest clades"],
               rows)
 
-    # ---- 5. unlabelled samples -------------------------------------------
-    print("## 5. Unlabelled samples\n")
+    # ---- 5. unlabeled samples -------------------------------------------
+    print("## 5. Unlabeled samples\n")
     par_labels = defaultdict(set)
     for s, par in parent.items():
-        par_labels[par].add(full_clade[s] == UNLABELLED)
+        par_labels[par].add(full_clade[s] == UNLABELED)
     with_unl = [p for p, v in par_labels.items() if True in v]
     mixed = [p for p in with_unl if False in par_labels[p]]
 
-    ordered = sorted(parent, key=lambda s: (node_number(parent[s]), full_clade[s] != UNLABELLED, s))
+    ordered = sorted(parent, key=lambda s: (node_number(parent[s]), full_clade[s] != UNLABELED, s))
     runs, i = [], 0
     while i < len(ordered):
-        if full_clade[ordered[i]] != UNLABELLED:
+        if full_clade[ordered[i]] != UNLABELED:
             i += 1
             continue
         j = i
-        while j < len(ordered) and full_clade[ordered[j]] == UNLABELLED:
+        while j < len(ordered) and full_clade[ordered[j]] == UNLABELED:
             j += 1
         runs.append((i, j))
         i = j
-    n_unl = sum(1 for c in full_clade.values() if c == UNLABELLED)
+    n_unl = sum(1 for c in full_clade.values() if c == UNLABELED)
     big = [r for r in runs if r[1] - r[0] >= args.min_run]
     covered = sum(j - i for i, j in big)
-    n_pruned_unl = sum(1 for s in pruned_by if full_clade[s] == UNLABELLED)
+    n_pruned_unl = sum(1 for s in pruned_by if full_clade[s] == UNLABELED)
     table(["", ""], [
-        ["unlabelled samples", fmt_int(n_unl)],
+        ["unlabeled samples", fmt_int(n_unl)],
         ["...of which pruned", n_pruned_unl],
-        ["parents holding at least one unlabelled sample", fmt_int(len(with_unl))],
-        ["...that also hold a labelled sample", len(mixed)],
-        [f"contiguous unlabelled runs of {args.min_run}+ samples",
+        ["parents holding at least one unlabeled sample", fmt_int(len(with_unl))],
+        ["...that also hold a labeled sample", len(mixed)],
+        [f"contiguous unlabeled runs of {args.min_run}+ samples",
          f"{len(big)}, covering {covered:,} of {n_unl:,}"],
     ])
     rows = []

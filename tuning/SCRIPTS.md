@@ -21,7 +21,7 @@ Usage, inputs, outputs and options for each script, and the gene lists they read
 | [`gene_hit_contrasts.py`](#gene_hit_contrastspy) | 12 | Does a candidate gene's mutation shift the spectrum below it? Tests every independent hit against its siblings, so lineage cannot stand in for mechanism, with every hit and with internal hits only, against a control list, and reports the control, the excess, the genes that clear the bar and the leads. |
 | [`control_genes.py`](#control_genespy) | 12 | Is a gene list's excess its own, or what any genes of that length would show? Draws a length-matched random control list. |
 | [`plot_gene_hits.py`](#plot_gene_hitspy) | 12 | A figure: one gene's shift against every gene in its list, and against its own permutation null. |
-| [`resistance_spectra.py`](#resistance_spectrapy) | 13 | Does a split's spectrum change how often, or with which variants, it acquires resistance mutations, against the rest of the tree, by a graded catalogue? |
+| [`resistance_spectra.py`](#resistance_spectrapy) | 13 | Does a split's spectrum change how often, or with which variants, it acquires resistance mutations, against the rest of the tree, by a graded catalog? |
 | [`plot_resistance_spectra.py`](#plot_resistance_spectrapy) | 13 | Figures of `resistance_spectra.py`'s results: predicted against observed resistance supply per split, llr against what the spectrum alone predicts, and the shares behind one split's llr. |
 | [`split_rates.py`](#split_ratespy) | 14 | Is a split a mutator, a spectrum-shifter, or both? Tests its rate against its sister clades, per class, against size-matched random clades, optionally allowing for collection dates, and reads the result into a verdict per split. |
 | [`match_splits.py`](#match_splitspy) | [testing](METHODS.md#testing-the-method) | Which splits of a second search on a changed tree are the same clades as the first's? |
@@ -113,7 +113,7 @@ at or above the threshold against removals, split into terminal-branch and
 internal-node crossings; each internal-node pruning with its subtree total and
 the tips' terminal branches; the surviving parent of each pruned subtree, with
 the tips under it and their commonest clades (needs `--input_tree`); and the
-unlabelled samples, as contiguous runs in node-number order with the labelled
+unlabeled samples, as contiguous runs in node-number order with the labeled
 lineage on either side.
 
 - `--depth` collapses clade names to that many dot-separated parts (default 1,
@@ -122,7 +122,7 @@ lineage on either side.
   internal-node pruning's exact stem, and to fill in the parent section.
   Without it, the stem and the internal branches below it are reported
   together as one remainder.
-- `--min_run` is the smallest unlabelled run listed (default 5).
+- `--min_run` is the smallest unlabeled run listed (default 5).
 - `--exclude` names samples to ignore, comma-separated (default none). On
   the MTBC tree that is `ReconstructedAncestor`, a placeholder sample put on
   the root when the tree was rerooted (`matUtils mask --rename-samples`).
@@ -400,7 +400,7 @@ The last three need `--input_tree`, `--annotation`, `--reference` and
 | `chi2_residual`, `drivers`, `top_share`, `classes_80` | The split's `spectra.tsv` row against its parent's, as a 2 x K table (K = 6 folded classes when `spectra.tsv` has them, else 12). `drivers` lists the top three classes with `+` or `-` for the direction in the split and each class's share of the chi-squared. `classes_80` is how many classes it takes to reach 80% |
 | `tvd`, `tvd_null`, `tvd_excess` | The same two rows as a distance instead of a test: `tvd` is the total variation distance, the percentage of the split's mutations that would have to change class to match its parent. `tvd_null` is what two identical spectra show at these counts, and `tvd_excess` the remainder. With `--input_tree` the floor also counts recurrent sites, whose mutations are not independent draws |
 | `site`, `site_mutations`, `site_loss` | With `--input_tree`: among the split's `--top_sites` (default 5) most recurrent sites, the one whose removal from both rows loses the most chi-squared, and that fraction |
-| `support` | With `--bootstrap`: fraction of replicates splitting the node or one within `--neighbourhood` (default 10) node numbers |
+| `support` | With `--bootstrap`: fraction of replicates splitting the node or one within `--neighborhood` (default 10) node numbers |
 | `verdict` | `interpret`, or the flags it failed: `one class` (`top_share` >= `--one_class_share`, default 0.8), `one site` (`site_loss` >= `--one_site_loss`, default 0.5), `weak support` (`support` < `--min_support`, default 0.5) |
 | `branch_mutations` | With `--input_tree`: the mutations on the split's own branch, comma-separated for `annotate_sites.py --positions` |
 
@@ -533,9 +533,9 @@ Options:
 - `--null_window` (default 1.5): how far, as a fold range, a null replicate's
   subtree size may be from the split's and still count as size-matched.
 - `--null_quantile` (default 0.99): the quantile of those size-matched null
-  values taken as the ceiling; 1 takes their maximum, the old behaviour,
+  values taken as the ceiling; 1 takes their maximum, the old behavior,
   which rises with the replicate count. Step 7 says why 0.99.
-- `--neighbourhood` (default 10): the node-number window within which a
+- `--neighborhood` (default 10): the node-number window within which a
   bootstrap replicate's split counts as the same split (0 disables).
 - `--strong_margin` (default 5) and `--strong_support` (default 70%): tier A
   needs both, tier B one, tier C neither. An input that is missing counts as a
@@ -543,7 +543,7 @@ Options:
 
 Output columns: `node`, `search_root`, `clade_parent`, `chi2`,
 `tested_in_mutations`, `null_ceiling`, `null_replicates`, `margin`,
-`support_exact`, `support_neighbourhood`, `tier`. With `--output`, a short
+`support_exact`, `support_neighborhood`, `tier`. With `--output`, a short
 summary (tier counts, the weakest margin, and any warnings) goes to stdout;
 without it, the table goes to stdout and the summary to stderr. `--selftest`
 runs the self-tests and exits.
@@ -560,7 +560,7 @@ six proportions can be read at once.
 
 | Figure | What it shows |
 | --- | --- |
-| `PREFIX_scores` | PC1 against PC2, one point per split, sized by its mutations and coloured by `--groups`. Behind them, the grey cloud of where the same splits would land if every one had the mean spectrum and only its own counts |
+| `PREFIX_scores` | PC1 against PC2, one point per split, sized by its mutations and colored by `--groups`. Behind them, the gray cloud of where the same splits would land if every one had the mean spectrum and only its own counts |
 | `PREFIX_loadings` | Each component's loading on each class, with the share of variance it carries. A class loading positive on PC1 rises, relative to the other five, as a split moves right in the scores figure |
 
 `PREFIX.tsv` has the scores per split and the loadings per component.
@@ -569,14 +569,14 @@ Three choices it makes, each of which changes the picture:
 
 - **Compositional, not raw.** Six proportions sum to 1, so one class can only
   rise if others fall, and PCA on the raw proportions reports that constraint
-  as structure. `--transform clr` (the default) takes the centred log-ratio
+  as structure. `--transform clr` (the default) takes the centered log-ratio
   first -- each class against the geometric mean of all six -- which is the
   standard treatment for compositional data and makes a loading read the way
   step 12 reads a shift. `--transform proportions` skips it, for comparison.
 - **Weighted by counts.** The splits' totals span two orders of magnitude, so
   an unweighted decomposition lets the noisiest rows set the axes.
   `--weight mutations` (the default) weights each split by its own total.
-  Scores are still the unweighted centred rows projected on those axes, so a
+  Scores are still the unweighted centered rows projected on those axes, so a
   point's position does not depend on its weight.
 - **A null to read it against.** Any sixty points in two dimensions look
   structured. `--null` (default 20 draws per split) draws spectra of each
@@ -585,7 +585,7 @@ Three choices it makes, each of which changes the picture:
   from the average, however far they sit from the other splits.
 
 `--groups` is optional and organism-neutral: a `node<TAB>group` file naming
-whatever grouping is worth colouring by. **For MTBC**, the majority clade of
+whatever grouping is worth coloring by. **For MTBC**, the majority clade of
 each split, from `split_composition.py`:
 
 ```
@@ -606,7 +606,7 @@ every split and is not a split itself.
 
 It describes; it does not test. The components are chosen to spread these
 splits apart, so a figure that separates them is not evidence that they
-differ -- the grey cloud is what carries that -- and a component is a
+differ -- the gray cloud is what carries that -- and a component is a
 direction, not a mechanism: two unrelated processes that move the same
 classes land on the same axis.
 
@@ -642,7 +642,7 @@ the residual, the lineage naming and the flag on a constructed tree.
 
 Used in [step 11](HOWTO.md#step-11-check-what-each-split-contains-before-claiming-a-mechanism).
 Tests every split for a trinucleotide-context shift inside its classes, on
-all branches and on internal branches only, and summarises the splits that
+all branches and on internal branches only, and summarizes the splits that
 pass on both. Needs `bte` and numpy.
 
 ```
@@ -662,7 +662,7 @@ Inputs:
   disagreeing with it is reported as a warning.
 - `--mask` takes BED files. A context with a masked flank is not called.
 - `--composition` (optional) is `split_composition.py --output`, for the
-  summarised splits' clades.
+  summarized splits' clades.
 
 Options:
 
@@ -699,7 +699,7 @@ The report has one section per run. Each gives the calling statistics, the
 share of controls that pass the shuffle, and one row per split sorted by
 `p`. It then lists the top contexts, by contribution to G(within), for each
 split that passes both nulls, each with the most frequent site's share of
-it. A last section summarises the splits that pass both nulls on both runs,
+it. A last section summarizes the splits that pass both nulls on both runs,
 names those that pass on only one, and gives the one-site check.
 
 The TSVs, with the default prefix:
@@ -757,7 +757,7 @@ overview draws without the cloud and says so.
 
 - `PREFIX_overview`: excess against split size, all branches and internal
   branches only, over the random control clades. Summary splits are filled
-  and labelled. Splits that pass the shuffle but whose control count can't
+  and labeled. Splits that pass the shuffle but whose control count can't
   reach `--control_alpha` are crosses.
 - `PREFIX_profiles`: one row per summary split. Bars are the change in each
   context's share of its class, split minus comparator, on all branches;
@@ -765,16 +765,16 @@ overview draws without the cloud and says so.
   triangle marks a context where one site carries `--one_site` (default
   0.2) or more of a count of at least `--site_min_count` (default 20).
 - `PREFIX_heatmap`: every split tested, by all-branch excess, against every
-  context, coloured by sign(share change) × √(G contribution). Cells below
+  context, colored by sign(share change) × √(G contribution). Cells below
   `--min_cell_g` (default 3.84, nominal p 0.05 at one degree of freedom) are
   drawn neutral.
 
-Colours follow the context classes: one per folded class, with the class
+Colors follow the context classes: one per folded class, with the class
 names printed over the blocks. In the 192 classes, each folded pair of types
-shares a colour and the purine-reference type is hatched. `--output` sets
+shares a color and the purine-reference type is hatched. `--output` sets
 the figures' prefix (default `--prefix`), and `--format` sets pdf, png or
 svg. `--selftest` checks the share change, the signed deviance, the
-colours, and that all three figures draw from constructed 96- and 192-class
+colors, and that all three figures draw from constructed 96- and 192-class
 files, and without controls.
 
 ### `gene_hit_contrasts.py`
@@ -842,13 +842,13 @@ Options:
 - `--calibrate_context N`: instead of testing a tree, simulate N small trees
   in each of three scenarios and report how often the context tests reach
   p < 0.05: no shift, C>T raised 3× in proportion across its contexts, and
-  one C>T context raised (step 12). It honours `--fold`, `--permutations`
+  one C>T context raised (step 12). It honors `--fold`, `--permutations`
   and `--seed`, and needs numpy but not `bte`.
 - `--calibrate_joint N`: instead of testing a tree, simulate N small trees
   in each of three scenarios and report how often the joint tests (the gene
   count, and a two-gene set's pooled and any-direction tests) reach
   p < 0.05: no effect, both genes shifted the same way, and shifted opposite
-  ways (step 12). It honours `--permutations` and `--seed`, and needs numpy
+  ways (step 12). It honors `--permutations` and `--seed`, and needs numpy
   but not `bte`.
 - `--prefix` (default `hit`) names the outputs.
 
@@ -991,7 +991,7 @@ environment.
 
 Used in [step 13](HOWTO.md#step-13-ask-whether-the-splits-spectra-show-in-their-resistance-mutations), which has
 the command. Finds every resistance substitution on the unmasked tree, from
-a catalogue of graded variants, and asks of each split and drug whether its
+a catalog of graded variants, and asks of each split and drug whether its
 spectrum changes how many it acquires (rate) or which (composition). Needs
 `bte`, numpy and `openpyxl`; it reuses `annotate_sites.py`'s annotation
 code, `trinucleotide.py`'s contexts and `split_contexts.py`'s helpers.
@@ -1004,16 +1004,16 @@ Inputs:
   Each split is placed at its samples' most recent common ancestor. A split
   whose ancestor's clade has extra samples, or some of whose samples are
   missing, is reported.
-- `--catalogue`: the WHO catalogue's Web Annex B (`.xlsx`), or a catalogue
+- `--catalog`: the WHO catalog's Web Annex B (`.xlsx`), or a catalog
   in its layout:
   - `Graded_Mutation_List`, with `drug`, `Gene`, `variant`, `effect`,
     `SUPPLEMENTARY GRADING CONSIDERATIONS` and `FINAL CONFIDENCE GRADING`;
   - `Gene_Coordinates`, with `Gene`, `Rv ID`, `Left` and `Right`.
 - `--groups` (default `1,2`): the confidence groups that count as
   resistance.
-- `--annotation`: each catalogue gene's strand and type, found by the
-  catalogue's locus tag. Where its coordinates differ from the catalogue's,
-  the catalogue's are used and the difference is reported.
+- `--annotation`: each catalog gene's strand and type, found by the
+  catalog's locus tag. Where its coordinates differ from the catalog's,
+  the catalog's are used and the difference is reported.
 - `--reference`: the root genome.
 - `--mask`: the masks the search's tree was built with. Spectra and
   opportunity are counted outside them; resistance sites are read
@@ -1035,7 +1035,7 @@ Options:
 Outputs:
 
 - **The report**, on stdout:
-  - the catalogue table (graded rows, those one substitution makes, those
+  - the catalog table (graded rows, those one substitution makes, those
     it can't reach, the rules, and what is invisible);
   - events per drug, with back-mutations;
   - then, per reading, the drug table, the `any drug` table per split, and
@@ -1043,7 +1043,7 @@ Outputs:
 - **`PREFIX_events.tsv`:** one row per event and drug. Columns: `node`,
   `terminal`, `split`, `pos`, `parent_base`, `alt`, `drug`, `gene`,
   `variant` (named against the parent), `effect`, `group`, and `route` (the
-  catalogue's supplementary grading, `listed`, or `Rule: LoF (not listed)`
+  catalog's supplementary grading, `listed`, or `Rule: LoF (not listed)`
   / `Rule: RRDR (not listed)` for a rule reaching an unlisted variant).
 - **`PREFIX.tsv`:** one row per reading, drug and split. Columns:
   - `events` and `mutations`;
@@ -1066,7 +1066,7 @@ Outputs:
 
 - naming on both strands, including upstream, rRNA, start-lost, stop-lost
   and a background codon change;
-- the catalogue's precedence: an explicit grade over a rule, the LoF and
+- the catalog's precedence: an explicit grade over a rule, the LoF and
   RRDR rules, and a group outside `--groups`;
 - events on a small tree, with a back-mutation that would otherwise be named
   as resistance;
@@ -1094,9 +1094,9 @@ plot_resistance_spectra.py --prefix resistance_spectra --format png \
 
 It reads `PREFIX.tsv` and `PREFIX_variants.tsv`. `--composition`
 (`split_composition.py`'s output) names each split's main lineage and
-colours it:
+colors it:
 
-- L1 to L4 each get a colour;
+- L1 to L4 each get a color;
 - *M. africanum* (L5, L6 and La) shares one;
 - anything else is gray.
 
@@ -1111,7 +1111,7 @@ Captions:
   dashed line at 1).
   - The hollow circle is `spectrum_factor`: how many resistance mutations
     the split's own spectrum would make available, relative to the tree's.
-  - The filled circle, coloured by lineage, is what the split acquired.
+  - The filled circle, colored by lineage, is what the split acquired.
   - Rows are sorted by the all-branch observed rate. The right panel, for
     internal branches only, keeps that order.
   - A split with no events is a left-pointing triangle at the axis's left
@@ -1124,13 +1124,13 @@ Captions:
 - **`PREFIX_composition`.** *Resistance variants: does a split's spectrum
   predict which it acquires?* One point per split tested
   (`--min_events`), on all branches and on internal branches only.
-  - x is `llr_expected`, the lean towards the spectrum's favoured variants
+  - x is `llr_expected`, the lean towards the spectrum's favored variants
     that the spectrum alone would produce. y is the observed `llr`.
   - On the dashed diagonal, a split leans its spectrum's way by as much as
     its spectrum predicts.
   - Above the diagonal, it leans further than the spectrum explains. Below
     zero, it leans against its spectrum.
-  - Filled, labelled points pass at llr q below `--max_q`; the p value
+  - Filled, labeled points pass at llr q below `--max_q`; the p value
     comes from permuting the spectrum ratios across variants.
   - Both axes are symmetric-log: linear within 1 of zero, logarithmic
     beyond.
@@ -1149,7 +1149,7 @@ Captions:
   alone doesn't explain.
 
 `--output` sets the figures' prefix (default `--prefix`), and `--format`
-sets pdf, png or svg. `--selftest` checks the lineage names and colour
+sets pdf, png or svg. `--selftest` checks the lineage names and color
 groups, and that all three figures draw from constructed files, with and
 without lineages, and without a variants table.
 
@@ -1295,7 +1295,7 @@ positions changed on the current root-to-node path are kept in a dictionary,
 and each node's changes are applied on the way down and undone on the way back
 up. So each flank is the base in the mutation's parent genome, not the
 reference's, at a cost of one step per mutation. The classes are the 96
-pyrimidine-centred ones, in the usual signature order: C>A, C>G, C>T, T>A,
+pyrimidine-centered ones, in the usual signature order: C>A, C>G, C>T, T>A,
 T>C, T>G, matching the folded classes' order, then 5' and 3' base. A purine
 mutation is reverse-complemented along with its trinucleotide.
 

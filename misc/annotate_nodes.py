@@ -75,14 +75,14 @@ if __name__ == "__main__":
             print( f"Note: {args.spectrum_file} has no folded columns ({', '.join(missing)}); computing them as the sum of each pair.", file=sys.stderr )
 
     # Create a DataFrame to store the results
-    result_data = { "NodeID": [], "SepctrumRoot": [] }
+    result_data = { "NodeID": [], "SpectrumRoot": [] }
     for column in columns :
         result_data[ column ] = []
 
     # Populate the data
     for node, s in spectrum_roots.items():
         result_data["NodeID"].append(node)
-        result_data["SepctrumRoot"].append(s)
+        result_data["SpectrumRoot"].append(s)
         for mutation_type in MUTATION_TYPES :
             result_data[ mutation_type ].append( spectra_data[s][ mutation_type ] )
         if args.fold :

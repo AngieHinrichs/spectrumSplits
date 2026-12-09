@@ -7,8 +7,8 @@ the reverse question: given a split's mutation spectrum, does it acquire
 resistance mutations at a different rate, or different ones, than the rest
 of the tree, and how much of that does its spectrum account for?
 
-Resistance mutations come from a catalogue of graded variants: the WHO
-catalogue of M. tuberculosis complex mutations (3rd edition, Web Annex B, an
+Resistance mutations come from a catalog of graded variants: the WHO
+catalog of M. tuberculosis complex mutations (3rd edition, Web Annex B, an
 .xlsx), with confidence groups chosen by --groups (default 1 and 2: associated
 with resistance, and associated - interim).  Only what one single-nucleotide
 substitution can make is visible on the tree: missense, stop_gained,
@@ -21,12 +21,12 @@ every missense substitution in rpoB codons 426-452.  A variant graded
 explicitly (in any group) takes that grade over a rule.
 
 Each mutation on the --input_tree (the UNMASKED tree: the masked one has had
-these sites removed) that falls in a catalogue gene or its upstream region
-is named against its PARENT's genome, codon by codon, in the catalogue's
+these sites removed) that falls in a catalog gene or its upstream region
+is named against its PARENT's genome, codon by codon, in the catalog's
 style (rpoB_p.Ser450Leu, katG_p.Trp328*, fabG1_c.-15C>T, rrs_n.1401A>G), and
 is a resistance event for each drug whose graded variants include that name.
 Naming against the parent means a lineage whose background codon differs from
-H37Rv gets the name the catalogue would give its isolates.
+H37Rv gets the name the catalog would give its isolates.
 
 Splits come from --clade_samples (one line per split and sample, as made in
 step 10 from the tree the search ran on), and are placed on this tree at the
@@ -64,9 +64,9 @@ sampled):
     llr     whether its spectrum predicts the difference.  q_v, the rest's
             share of variant v (with 0.5 added to each), is reweighted by
             rho_v = rate under the split's spectrum / rate under the rest's,
-            and renormalised to q'_v.  llr = sum over the split's events of
+            and renormalized to q'_v.  llr = sum over the split's events of
             log(q'_v / q_v): positive when its events lean towards the
-            variants its spectrum favours.
+            variants its spectrum favors.
     llr_expected  the llr expected if its events followed q' exactly:
             n * KL(q' || q).  Near zero means the spectrum cannot change
             which variants arise enough to see, whatever the data.
@@ -81,7 +81,7 @@ sampled):
   Instead each split's counts are held as observed, and the spectrum ratios
   rho are permuted across the drug's variants (one permutation for all
   splits): does the composition lean towards the variants this spectrum
-  favours more than towards a random reassignment of the same ratios?
+  favors more than towards a random reassignment of the same ratios?
   Each test is run 'permutations' times; p = (1 + permutations at or above
   the observed) / (1 + permutations), and q is Benjamini-Hochberg over the
   splits tested for that drug.  A split is tested with --min_events or more
@@ -107,14 +107,14 @@ The report goes to stdout.
 Usage:
     resistance_spectra.py --input_tree tree.pruned.pb.gz \\
         --clade_samples split_clade_samples.tsv \\
-        --catalogue WHO-catalogue-3rd-edition-annex-B.xlsx \\
+        --catalog WHO-catalog-3rd-edition-annex-B.xlsx \\
         --annotation NC_000962.3.gff3 --reference root_genome.fa \\
         --mask selection_loci.bed,alignment_loci.bed --fold \\
         --max_branch_length 250 > resistance_spectra.txt
 
     resistance_spectra.py --selftest
 
-Needs numpy, bte, and openpyxl to read the catalogue.
+Needs numpy, bte, and openpyxl to read the catalog.
 """
 
 import argparse
@@ -136,7 +136,7 @@ AA3 = {"A": "Ala", "R": "Arg", "N": "Asn", "D": "Asp", "C": "Cys",
        "L": "Leu", "K": "Lys", "M": "Met", "F": "Phe", "P": "Pro",
        "S": "Ser", "T": "Thr", "W": "Trp", "Y": "Tyr", "V": "Val",
        "*": "Ter"}
-### Effects one substitution can produce, as the catalogue names them.
+### Effects one substitution can produce, as the catalog names them.
 SNV_EFFECTS = {"missense_variant", "stop_gained", "start_lost", "stop_lost",
                "upstream_gene_variant", "non_coding_transcript_exon_variant",
                "synonymous_variant", "initiator_codon_variant"}
@@ -155,15 +155,15 @@ def parse_args(argv=None):
     p.add_argument("--clade_samples",
                    help="split<TAB>sample per line, every sample of every "
                         "split's clade (step 10's split_clade_samples.tsv)")
-    p.add_argument("--catalogue",
-                   help="WHO catalogue Web Annex B (.xlsx), with the sheets "
+    p.add_argument("--catalog",
+                   help="WHO catalog Web Annex B (.xlsx), with the sheets "
                         "Graded_Mutation_List and Gene_Coordinates")
     p.add_argument("--groups", default="1,2",
                    help="Confidence groups counted as resistance "
                         "(default 1,2)")
     p.add_argument("--annotation",
                    help="GFF3 or GenBank of the reference, for each "
-                        "catalogue gene's strand and type")
+                        "catalog gene's strand and type")
     p.add_argument("--reference",
                    help="FASTA of the tree's ROOT genome")
     p.add_argument("--mask", default=None,
@@ -196,7 +196,7 @@ def parse_args(argv=None):
 
 
 # --------------------------------------------------------------------------
-# catalogue
+# catalog
 # --------------------------------------------------------------------------
 
 class Gene(object):
@@ -309,11 +309,11 @@ def _grade(value):
     return int(m.group(1)) if m else None
 
 
-def read_catalogue(path, groups):
+def read_catalog(path, groups):
     try:
         import openpyxl
     except ImportError:
-        raise SystemExit("error: reading the catalogue needs openpyxl")
+        raise SystemExit("error: reading the catalog needs openpyxl")
     import warnings
     warnings.simplefilter("ignore")
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
@@ -348,8 +348,8 @@ def read_catalogue(path, groups):
 
 
 def build_genes(cat, features, names, warn):
-    """Gene objects for the named catalogue genes, strand and type from the
-    annotation's feature with the catalogue's locus tag."""
+    """Gene objects for the named catalog genes, strand and type from the
+    annotation's feature with the catalog's locus tag."""
     by_locus = defaultdict(list)
     for f in features:
         if f.locus_tag:
@@ -357,7 +357,7 @@ def build_genes(cat, features, names, warn):
     out = {}
     for g in sorted(names):
         if g not in cat.coords:
-            warn(f"{g}: no coordinates in the catalogue; left out")
+            warn(f"{g}: no coordinates in the catalog; left out")
             continue
         locus, left, right = cat.coords[g]
         fs = by_locus.get(locus.lower(), [])
@@ -367,8 +367,8 @@ def build_genes(cat, features, names, warn):
         rna = any(f.ftype == "rRNA" for f in fs)
         coding = [f for f in fs if f.ftype in ("CDS", "rRNA")] or fs
         if not any(f.start == left and f.end == right for f in coding):
-            warn(f"{g} ({locus}): catalogue {left}-{right}, annotation "
-                 f"{coding[0].start}-{coding[0].end}; using the catalogue's")
+            warn(f"{g} ({locus}): catalog {left}-{right}, annotation "
+                 f"{coding[0].start}-{coding[0].end}; using the catalog's")
         out[g] = Gene(g, locus, left, right, coding[0].strand, rna)
     return out
 
@@ -379,7 +379,7 @@ def build_genes(cat, features, names, warn):
 
 def snv_names(gene, pos, base_of, alt):
     """[(name, effect, codon)] for a substitution to `alt` at `pos`, named
-    against the genome base_of(p) gives, in the catalogue's style."""
+    against the genome base_of(p) gives, in the catalog's style."""
     comp = (lambda b: b) if gene.strand > 0 else \
         (lambda b: COMPLEMENT.get(b, "N"))
     if gene.start <= pos <= gene.end:
@@ -743,7 +743,7 @@ def rho_test(np, C, logrho, tested, permutations, rng, chunk=32):
     return p, (ge_tot + 1) / P
 
 
-def analyse_drug(np, drug, events, alts, groups, gid, exposure, rate_of,
+def analyze_drug(np, drug, events, alts, groups, gid, exposure, rate_of,
                  sch, ref, args, rng):
     """Rows per split, and the drug's totals, for one drug and reading.
 
@@ -875,7 +875,7 @@ def fmt(v, spec=".3g"):
     return "-" if v is None else format(v, spec)
 
 
-def report_catalogue(cat, alts, unreached, out):
+def report_catalog(cat, alts, unreached, out):
     print(f"Catalogue, groups {','.join(map(str, sorted(cat.groups)))}: "
           f"graded rows per drug, and what one substitution can reach",
           file=out)
@@ -1000,7 +1000,7 @@ def run_reading(np, tree, events, group, split_of, alts, contexts, masked,
     for d in sorted(per_drug) + [ANY]:
         ev = list(seen.values()) if d == ANY else per_drug[d]
         al = union if d == ANY else alts.get(d, {})
-        r, dr, vr = analyse_drug(np, d, ev, list(al), labels, row_of,
+        r, dr, vr = analyze_drug(np, d, ev, list(al), labels, row_of,
                                  exposure, rate_of, sch, ref, args, rng)
         rows.extend(x for x in r if x["split"] != "(outside)")
         drug_rows.append(dr)
@@ -1012,7 +1012,7 @@ def main(argv=None):
     args = parse_args(argv)
     if args.selftest:
         return selftest()
-    for opt in ("input_tree", "clade_samples", "catalogue", "annotation",
+    for opt in ("input_tree", "clade_samples", "catalog", "annotation",
                 "reference"):
         if not getattr(args, opt):
             print(f"error: --{opt} is required (or pass --selftest)",
@@ -1032,7 +1032,7 @@ def main(argv=None):
         print(f"  WARNING: {msg}", file=out)
 
     groups = [int(x) for x in args.groups.split(",") if x.strip()]
-    cat = read_catalogue(args.catalogue, groups)
+    cat = read_catalog(args.catalog, groups)
     names = set()
     for d in cat.drugs():
         names |= cat.genes_of(d)
@@ -1041,7 +1041,7 @@ def main(argv=None):
     targets = Targets(cat, genes)
     ref = read_fasta(args.reference)
     alts, unreached = targets.alternatives(ref)
-    report_catalogue(cat, alts, unreached, out)
+    report_catalog(cat, alts, unreached, out)
     for d in cat.drugs():
         if unreached[d]:
             print(f"  {d} unreached: " + ", ".join(
@@ -1174,7 +1174,7 @@ def selftest():
     check([x[0] for x in snv_names(fwd, 10, bg, "T")][1] == "p.Thr2Met",
           "named against the parent's codon")
 
-    # --- catalogue precedence ---------------------------------------------
+    # --- catalog precedence ---------------------------------------------
     rows = [
         {"drug": "D", "gene": "fw", "variant": "fw_p.Ser2Leu",
          "effect": "missense_variant", "grade": 1, "route": None},

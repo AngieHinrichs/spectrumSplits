@@ -5,7 +5,7 @@ A shared helper, imported by profile_tree.py and gene_hit_contrasts.py, with
 its own --selftest.  Nothing here is organism-specific: the reference and the
 mask are inputs.
 
-Classes.  The 96 pyrimidine-centred classes, in the order the mutational
+Classes.  The 96 pyrimidine-centered classes, in the order the mutational
 signature literature uses (COSMIC SBS): the six strand-folded classes C>A,
 C>G, C>T, T>A, T>C, T>G -- the same order as permutation_null.folded_index(),
 so class k of the 6-type spectrum is contexts 16k .. 16k+15 -- and within each
@@ -55,8 +55,8 @@ Opportunity.  For comparisons within one tree the genome is shared and
 opportunity mostly cancels.  For anything external -- reference signatures
 built on another genome's composition, or a statement that one context is
 "hot" -- counts must be divided by how often each trinucleotide occurs.
-opportunity() counts the 32 pyrimidine-centred trinucleotides in the
-reference, over centres whose trinucleotide is fully known and unmasked.
+opportunity() counts the 32 pyrimidine-centered trinucleotides in the
+reference, over centers whose trinucleotide is fully known and unmasked.
 """
 
 import os
@@ -128,7 +128,7 @@ def stranded_context_index(left, ref, right, alt):
 
 def stranded_trinuc_of_context(idx):
     """Index 0..63 of the forward-strand trinucleotide a stranded context
-    sits in: centre base, then 5', then 3'."""
+    sits in: center base, then 5', then 3'."""
     t, rest = divmod(idx, 16)
     return BASE_INDEX[MUT_TYPES[t][0]] * 16 + rest
 
@@ -143,7 +143,7 @@ def class_of(idx):
 
 
 def trinuc_of_context(idx):
-    """Index 0..31 of the pyrimidine-centred trinucleotide a context sits in.
+    """Index 0..31 of the pyrimidine-centered trinucleotide a context sits in.
 
     0..15 are xCy, 16..31 xTy, each by 5' then 3' base.
     """
@@ -246,14 +246,14 @@ def call_contexts(parent, children, positions, types, ref, masked=None,
 
 
 def opportunity(ref, masked=None):
-    """Occurrences of each of the 32 pyrimidine-centred trinucleotides.
+    """Occurrences of each of the 32 pyrimidine-centered trinucleotides.
 
-    A purine-centred trinucleotide counts as its reverse complement.  Only
-    centres whose three bases are A/C/G/T and unmasked are counted.
+    A purine-centered trinucleotide counts as its reverse complement.  Only
+    centers whose three bases are A/C/G/T and unmasked are counted.
     """
     counts = [0] * 32
     L = len(ref)
-    for p in range(2, L):            # 1-based centre; needs p-1 and p+1
+    for p in range(2, L):            # 1-based center; needs p-1 and p+1
         if masked is not None and (masked[p - 1] or masked[p]
                                    or masked[p + 1]):
             continue
@@ -270,7 +270,7 @@ def opportunity(ref, masked=None):
 
 def opportunity_stranded(ref, masked=None):
     """Occurrences of each of the 64 forward-strand trinucleotides, over
-    centres whose three bases are A/C/G/T and unmasked."""
+    centers whose three bases are A/C/G/T and unmasked."""
     counts = [0] * 64
     L = len(ref)
     for p in range(2, L):
@@ -302,7 +302,7 @@ class Scheme(object):
             self.trinuc_of = trinuc_of_context
             self.trinuc_labels = TRINUC_LABELS
             self.opportunity = opportunity
-            self.name = "96 pyrimidine-centred (folded)"
+            self.name = "96 pyrimidine-centered (folded)"
         else:
             self.n, self.class_labels = N_STRANDED, list(MUT_TYPES)
             self.labels = STRANDED_LABELS
@@ -482,7 +482,7 @@ def selftest():
 
     # ---- opportunity -------------------------------------------------
     opp = opportunity("ACGTT")
-    ### centres 2..4: ACG -> xCy ACG; CGT -> G centre -> ACG; GTT -> GTT.
+    ### centers 2..4: ACG -> xCy ACG; CGT -> G center -> ACG; GTT -> GTT.
     want = [0] * 32
     want[BASE_INDEX["A"] * 4 + BASE_INDEX["G"]] = 2
     want[16 + BASE_INDEX["G"] * 4 + BASE_INDEX["T"]] = 1
@@ -490,7 +490,7 @@ def selftest():
     m = read_mask([], 5)
     m[1] = 1
     assert sum(opportunity("ACGTT", m)) == 2
-    print("ok: opportunity folds purine centres and skips masked or "
+    print("ok: opportunity folds purine centers and skips masked or "
           "unknown trinucleotides")
 
     # ---- 192 forward-strand classes ----------------------------------

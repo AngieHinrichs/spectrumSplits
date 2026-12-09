@@ -180,7 +180,7 @@ mv tree.pruned.nolab.pb.gz tree.pruned.pb.gz
 *only* them. So check the result with `matUtils summary`: the sample count
 should have fallen by the number of lab samples the divergence prune had not
 already removed. Look through the clade labels for anything else naming a
-lab or vaccine strain, since an unlabelled lab stock stays in.
+lab or vaccine strain, since an unlabeled lab stock stays in.
 
 **Check what the divergence prune removed, by clade:**
 
@@ -205,8 +205,8 @@ have its own, or none.
   of a long *stem* (`stem` large, tip terminals short) was removed as a
   clade, not as individual bad genomes. Near the root, stem lengths are set by
   where the root was placed.
-- **Sections 4 and 5, where the pruned and unlabelled samples sit.** Each run
-  of unlabelled samples should sit between named lineages. A run below the
+- **Sections 4 and 5, where the pruned and unlabeled samples sit.** Each run
+  of unlabeled samples should sit between named lineages. A run below the
   basal-most named lineage, or flanked by nothing, could be an outgroup and
   needs a look.
 
@@ -218,7 +218,7 @@ outliers.
 pattern 336 BCG genomes (128,918 samples left). Lineage 8's three genomes
 went on an 863-mutation stem, a consequence of the rerooting, but three
 samples could never clear step 6's `--min_mutations`, so it cost nothing. The
-unlabelled samples sat inside named lineage 4 sublineages: an annotation
+unlabeled samples sat inside named lineage 4 sublineages: an annotation
 gap, not an outgroup. The threshold was kept.
 [Methods for step 2.](METHODS.md#step-2-prune-samples-with-implausible-divergence)
 
@@ -730,7 +730,7 @@ and `split_confidence.tsv`, one row per split:
 
 - **`margin`:** the split's chi-squared over the null ceiling for subtrees
   of its size.
-- **`support_neighbourhood`:** the share of bootstrap replicates that split
+- **`support_neighborhood`:** the share of bootstrap replicates that split
   it or a node near it.
 - **`tier`:**
   - **A:** margin 5x or more, support 70% or more. Interpret it.
@@ -756,10 +756,10 @@ plot_spectrum_pca.py --spectra spectra.tsv --exclude node_1 \
 
 `--exclude node_1` drops the root row, whose residual is the tree minus
 every split and is not a split itself; leave it in and it sits near the
-origin and pulls the centre toward it. Add `--format png` for a figure to
+origin and pulls the center toward it. Add `--format png` for a figure to
 look at rather than print.
 
-**To colour the points by a grouping**, give `--groups` a `node<TAB>group`
+**To color the points by a grouping**, give `--groups` a `node<TAB>group`
 file naming whatever grouping is worth seeing. **For MTBC** that is the
 majority clade of each split, which `split_composition.py` reports in the
 next step, so either run the figure plain here and come back to it, or run
@@ -781,10 +781,10 @@ plot_spectrum_pca.py --spectra spectra.tsv --groups lineages.tsv \
     --exclude node_1 --output spectrum_pca
 ```
 
-Splits the file does not name are drawn grey as "unlabelled"; on this tree
+Splits the file does not name are drawn gray as "unlabeled"; on this tree
 that is 5 of the 66.
 
-**Read** the grey cloud first: it is where the splits would land if they
+**Read** the gray cloud first: it is where the splits would land if they
 differed only in how many mutations each has, so a split inside it is not
 resolved from the average whatever else the figure suggests. Then read the
 loadings for what the axes mean, and the printed variance shares for whether
@@ -795,6 +795,85 @@ components are chosen to spread these splits apart.
 fifth out. PC1 is `CA|GT` and `CT|GA` up against `TG|AC` down, PC2 `TC|AG`
 up against `CG|GC` down. The splits separate by lineage, and 65 of 66 sit
 outside the noise cloud, up to 13x its radius.
+
+**Viewing splits in Taxonium, optional.** The Taxonium tree viewer can
+display very large trees, coloring nodes by split identifier or by
+mutation class, so a result can be read on the tree itself.
+`usher_to_taxonium` converts the pruned and masked tree into Taxonium's
+format; if you don't have it yet, `pip install taxoniumtools`. First
+prepare the two files that do the coloring:
+
+```
+# Per-node spectra, as Taxonium metadata
+python3 ../misc/annotate_nodes.py --fold \
+    --spectrum_file spectra.tsv \
+    --input_tree tree.pruned.masked.pb.gz \
+    --metadata_output metadata_split.tsv
+
+# A color ramp per spectrum column, scaled to that column's range
+python3 ../misc/make_taxonium_config.py \
+    metadata_split.tsv taxonium.config.json
+```
+
+`metadata_split.tsv` carries a row per node, internal nodes included, so it
+is large: 208,000 rows and 80 MB on this tree.
+
+Next, label the split nodes, so that Taxonium shows each one's tier (A, B
+or C) prepended to its node ID, with any lineage or clade the node already
+carries appended:
+
+```
+# Existing lineage or clade annotations
+matUtils extract -i tree.pruned.masked.pb.gz -C lineage_paths.tsv
+
+# Prepend the tier to the node ID, append the clade or lineage if there is one
+LANG=C join -t$'\t' -a 1 -a 2 \
+    <(tail -n+2 split_confidence.tsv |
+      awk -F$'\t' '{print $1 "\t" $11 "_" $1}' | LANG=C sort) \
+    <(tail -n+2 lineage_paths.tsv |
+      awk -F$'\t' '{print $2 "\t" $1}' | LANG=C sort) \
+| awk -F$'\t' '{ if ($3 != "") { print $2 "_" $3 "\t" $1 }
+                 else          { print $2 "\t" $1 } }' \
+| LANG=C sort > label_to_node.tsv
+
+# Re-annotate the tree using the new labels
+matUtils annotate -i tree.pruned.masked.pb.gz \
+    --clear-current \
+    --clade-to-nid label_to_node.tsv \
+    -o tree.pruned.masked.annotated.pb.gz
+```
+
+`-a 1 -a 2` keeps the unpaired rows from both files, which is what makes
+`--clear-current` safe: a clade that is not a split falls to the `else`
+branch under its own name and is written back unchanged. The annotated tree
+is for viewing only — the rest of this document stays on
+`tree.pruned.masked.pb.gz`.
+
+Finally, convert the re-annotated tree and the coloring files:
+
+```
+columns=$(head -1 metadata_split.tsv | sed -e 's/\t/,/g')
+usher_to_taxonium \
+    -i tree.pruned.masked.annotated.pb.gz \
+    -m metadata_split.tsv \
+    -c $columns \
+    -t "Pruned and masked tree with spectrumSplits coloring, splits labeled with tiers" \
+    --config taxonium.config.json \
+    --clade_types pango \
+    --name_internal_nodes \
+    -o tree.pruned.masked.splits.jsonl.gz
+```
+
+`--clade_types` names the annotation tracks to read, and `pango` is the one
+whose values `usher_to_taxonium` applies as node labels. The name comes
+from SARS-CoV-2 trees, which carry both a `nextstrain` and a `pango` track;
+here it just means the single track written above.
+
+**View** it at <https://taxonium.org>: "Choose file", then
+`tree.pruned.masked.splits.jsonl.gz`. Color by `SpectrumRoot` to see which
+split each node falls in, or by one of the six folded classes (`CT|GA` and
+so on) to watch that class's share change across the tree.
+
 [Methods for step 10.](METHODS.md#step-10-rank-the-splits-before-interpreting-them)
 
 ## Step 11. Check what each split contains before claiming a mechanism
@@ -956,7 +1035,7 @@ negative result doesn't clear a gene.
 genes' nonsynonymous excess was theirs (Fisher p 0.016 against the
 control). Only `dnaE2` cleared the bar: C>T and G>A rise and C>G and G>C fall
 below its hits, on all hits and on internal hits alone. Its context test did
-not localise the shift.
+not localize the shift.
 [Methods for step 12.](METHODS.md#step-12-test-a-candidate-mechanism-genotype-first)
 
 ## Step 13. Ask whether the splits' spectra show in their resistance mutations
@@ -966,10 +1045,10 @@ mutations recur all over the tree. With the splits found, the question can
 be turned round: does a split's spectrum change how often it acquires
 resistance mutations, or which ones?
 
-**Get a catalogue** of graded resistance variants. For the MTBC, that is the
-WHO catalogue of mutations (3rd edition, Web Annex B, an `.xlsx`).
+**Get a catalog** of graded resistance variants. For the MTBC, that is the
+WHO catalog of mutations (3rd edition, Web Annex B, an `.xlsx`).
 `resistance_spectra.py` reads its `Graded_Mutation_List` and
-`Gene_Coordinates` sheets, so a catalogue for another species has to be put
+`Gene_Coordinates` sheets, so a catalog for another species has to be put
 in that layout. Choose which confidence groups count as resistance with
 `--groups`; 1 and 2 ("associated with resistance", and "- interim") are the
 default.
@@ -980,7 +1059,7 @@ mutations), with the clade samples assembled in step 10:
 ```
 resistance_spectra.py --input_tree tree.pruned.pb.gz \
     --clade_samples split_clade_samples.tsv \
-    --catalogue WHO-catalogue-annex-B.xlsx --groups 1,2 \
+    --catalog WHO-catalog-annex-B.xlsx --groups 1,2 \
     --annotation NC_012345.1.gff3.gz --reference NC_012345.1.fna \
     --mask selection_loci.bed,alignment_loci.bed \
     --fold --max_branch_length 250 > resistance_spectra.txt
@@ -994,7 +1073,7 @@ as well as `bte` and numpy. It took 3 minutes on the MTBC tree.
 
 **Read** `resistance_spectra.txt` from the top:
 
-- **The catalogue table:** how many graded rows one substitution can make
+- **The catalog table:** how many graded rows one substitution can make
   (`SNV-type`), and what the tree can't show (frameshifts, in-frame indels,
   gene deletions). For a drug whose resistance is mostly frameshifts, what
   follows sees only part of it.
@@ -1007,7 +1086,7 @@ as well as `bte` and numpy. It took 3 minutes on the MTBC tree.
   - `G_all` and its p: whether the splits' resistance variants differ at
     all. Expect yes; treatment history differs between lineages.
   - `llr_total` and its p: whether, summed over the splits, each one's
-    variants lean towards those its own spectrum favours.
+    variants lean towards those its own spectrum favors.
 - **The `any drug` table**, one row per split:
   - `factor`: how much the split's spectrum alone raises or lowers the
     supply of resistance mutations, against the tree's.
@@ -1019,7 +1098,7 @@ as well as `bte` and numpy. It took 3 minutes on the MTBC tree.
 - **The figures:**
   - `resistance_spectra_rate.pdf`: predicted against observed supply, per
     split. The predicted dots should hug 1 while the observed spread.
-  - `_composition.pdf`: llr against llr_expected. Labelled splits pass at
+  - `_composition.pdf`: llr against llr_expected. Labeled splits pass at
     q < 0.05; read their distance from the diagonal.
   - `_example.pdf`: the shares behind one split's llr. Pick the split and
     drug with `--example_split` and `--example_drug`.

@@ -10,7 +10,7 @@ three figures:
                       (E_global): a hollow circle for what the split's
                       spectrum alone predicts (spectrum_factor), a filled
                       one for what it got (events / E_global), joined.
-                      Coloured by the split's main lineage (--composition).
+                      Colored by the split's main lineage (--composition).
                       Rows are sorted by the all-branch observed rate, in the
                       same order on the internal-branch panel.  A split with
                       no events is a left-pointing triangle at the axis's
@@ -23,7 +23,7 @@ three figures:
                       by as much as the spectrum predicts; above it, further
                       than the spectrum explains; below zero, against it.
                       Splits at llr q below --max_q are filled and
-                      labelled.  Both axes are symmetric-log: linear within
+                      labeled.  Both axes are symmetric-log: linear within
                       1 of zero, logarithmic beyond.
 
   PREFIX_example      what an llr is made of, for one split and drug
@@ -77,13 +77,13 @@ def parse_args(argv=None):
                    help="The --prefix resistance_spectra.py wrote with "
                         "(default resistance_spectra)")
     p.add_argument("--composition", default=None,
-                   help="split_composition.py --output, to colour splits by "
+                   help="split_composition.py --output, to color splits by "
                         "lineage and name it")
     p.add_argument("--drug", default=ANY,
                    help="Drug of the rate and composition figures "
                         "(default 'any drug': all pooled)")
     p.add_argument("--max_q", type=float, default=0.05,
-                   help="llr q below which a split is filled and labelled "
+                   help="llr q below which a split is filled and labeled "
                         "(default 0.05)")
     p.add_argument("--example_drug", default="Streptomycin")
     p.add_argument("--example_split", default="node_14336")
@@ -119,7 +119,7 @@ def read_tsv(path):
 def lineage_of(composition):
     """The main entry of split_composition.py's composition column
     ('lineage2.2.1:10684,lineage2.2.1.1:2938') shortened ('L2.2.1'), and
-    its colour group."""
+    its color group."""
     best, top = None, -1
     for part in (composition or "").split(","):
         name, _, k = part.rpartition(":")
@@ -140,7 +140,7 @@ def lineage_of(composition):
     return short, "other"
 
 
-def colour(group):
+def color(group):
     return SLOTS[LINEAGE_GROUPS.index(group)] if group in LINEAGE_GROUPS \
         else MUTED
 
@@ -244,7 +244,7 @@ def rate(plt, data, args, path):
                 continue
             group = data["lineage"].get(s, ("", "other"))[1]
             groups_seen.add(group)
-            c = colour(group)
+            c = color(group)
             f = num(r["spectrum_factor"])
             o = observed(r)
             if f and o:
@@ -279,7 +279,7 @@ def rate(plt, data, args, path):
     for g in LINEAGE_GROUPS + ["other"]:
         if g in groups_seen and data["lineage"]:
             handles.append(Line2D([], [], marker="o", linestyle="",
-                                  color=colour(g), markersize=5, label=g))
+                                  color=color(g), markersize=5, label=g))
     fig.legend(handles=handles, loc="lower center", ncol=4, fontsize=7,
                frameon=False, labelcolor=INK2)
     drug = "all drugs pooled" if args.drug == ANY else args.drug
@@ -475,7 +475,7 @@ def selftest():
     assert lineage_of("lineage4.5:1444,(none):31") == ("L4.5", "L4")
     assert lineage_of("(none):5") == ("", "other")
     assert lineage_of("lineage9:3")[1] == "other"
-    print("ok: lineage names and colour groups")
+    print("ok: lineage names and color groups")
     with tempfile.TemporaryDirectory() as d:
         prefix = os.path.join(d, "rs")
         comp = os.path.join(d, "comp.tsv")

@@ -244,7 +244,7 @@ def selftest():
     rows = build_rows(sets, clades, tiers, args)
     root = [r for r in rows if r["node"] == "node_1"][0]
     check(root["tier"] == "root" and root["top"][0] == ("lineage4", 9)
-          and (NO_CLADE, 1) in root["top"], "root row and unlabelled samples")
+          and (NO_CLADE, 1) in root["top"], "root row and unlabeled samples")
     import io
     buf = io.StringIO()
     report(rows, args, buf)

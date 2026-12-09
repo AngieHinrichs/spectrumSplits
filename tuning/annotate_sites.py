@@ -11,7 +11,7 @@ This script does NOT predict drug resistance.  It reports, for each position,
 which feature it falls in and which codon it hits, using coordinates taken from
 an annotation file YOU supply.  Nothing here is hardcoded from memory, so the
 answers are only as good as your annotation.  For actual resistance calls use
-TB-Profiler or Mykrobe, and cite the WHO mutation catalogue.
+TB-Profiler or Mykrobe, and cite the WHO mutation catalog.
 
 Two jobs:
 
@@ -638,7 +638,7 @@ def _coding_to_genome(segs, k):
 
 
 def substitute(codon, codon_pos, alt_base, strand):
-    """Apply an alternate genomic base to a codon, honouring strand."""
+    """Apply an alternate genomic base to a codon, honoring strand."""
     if codon is None:
         return None
     b = alt_base.upper()
@@ -1100,7 +1100,7 @@ def selftest():
 
     ### --highlight must separate a site inside a named gene from one merely
     ### near it.  The nearest feature to an intergenic site is reported, so
-    ### without a distance check a neighbouring gene is credited with a hit.
+    ### without a distance check a neighboring gene is credited with a hit.
     failures = 0
     hl = Feature("c", "CDS", 1000, 2000, 1, "mutT2", "Rv1160", "mutator", ())
     if "mutt2" not in hl.names() or "rv1160" not in hl.names():
@@ -1349,7 +1349,7 @@ def annotate_site(pos, count, mutation, index, seq, header, flank=200,
         ### f is the NEAREST feature, which need not contain the site.
         ### Only a site inside the gene counts as a hit on it; a site
         ### merely near one is reported with its distance, and only
-        ### when the user asked for a flank.  Flagging a neighbour as
+        ### when the user asked for a flank.  Flagging a neighbor as
         ### a hit overstates the evidence exactly where it is being
         ### interpreted.
         dist = row["distance"]
@@ -1511,7 +1511,7 @@ def main():
                     ### Name the genes lying wholly inside the interval, so the
                     ### row says which masked locus the site is the flank of.
                     ### (The interval's own ends sit in padding, where a lookup
-                    ### finds the neighbours instead.)
+                    ### finds the neighbors instead.)
                     if iv not in near_loci:
                         inside = sorted({g.label() for g in features
                                          if g.ftype == "gene"

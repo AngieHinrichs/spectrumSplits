@@ -4,8 +4,8 @@
 Reads the spectra.tsv a spectrumSplits.py run writes and draws two figures:
 
   PREFIX_scores     PC1 against PC2, one point per split, sized by its
-                    mutations and coloured by --groups.  Behind them is a
-                    grey cloud: where the same splits would land if every
+                    mutations and colored by --groups.  Behind them is a
+                    gray cloud: where the same splits would land if every
                     one of them had the tree's average spectrum and only
                     its own counts.  A point inside that cloud is a split
                     whose spectrum is not resolved from the average, however
@@ -21,7 +21,7 @@ Three choices this makes, and why.
   Compositional, not raw.  A spectrum is six proportions summing to 1, so
   the six are not free: one class can only rise if others fall, and PCA on
   the raw proportions reports that constraint as structure.  The default
-  --transform clr takes the centred log-ratio first (Aitchison), the
+  --transform clr takes the centered log-ratio first (Aitchison), the
   standard treatment for compositional data: each class against the
   geometric mean of all six.  A loading then reads the way step 12 reads a
   shift -- this class up, those down -- rather than as an artifact of
@@ -40,7 +40,7 @@ Three choices this makes, and why.
 
 What it cannot do.  PCA describes; it does not test.  The components are
 chosen to spread these splits apart, so a figure that separates them is not
-evidence that they differ -- the grey cloud is what carries that.  And a
+evidence that they differ -- the gray cloud is what carries that.  And a
 component is a direction, not a mechanism: two unrelated processes that
 move the same classes land on the same axis.
 
@@ -51,8 +51,8 @@ Usage:
   plot_spectrum_pca.py --selftest
 
 --groups is optional and organism-neutral: a node<TAB>group file, one line
-per split, naming whatever grouping is worth colouring by.  Splits it does
-not name are drawn in grey and called "unlabelled".
+per split, naming whatever grouping is worth coloring by.  Splits it does
+not name are drawn in gray and called "unlabeled".
 """
 
 import argparse
@@ -68,7 +68,7 @@ INK2 = "#52514e"
 MUTED = "#898781"
 GRID = "#e1e0d9"
 AXIS = "#c3c2b7"
-NULL_GREY = "#d6d5cd"
+NULL_GRAY = "#d6d5cd"
 CLASS_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4",
                 "#008300"]
 GROUP_SLOTS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4",
@@ -81,7 +81,7 @@ def parse_args(argv=None):
     p.add_argument("--spectra", default="spectra.tsv",
                    help="spectra.tsv from the search (default spectra.tsv)")
     p.add_argument("--groups", default=None,
-                   help="Optional node<TAB>group file to colour by")
+                   help="Optional node<TAB>group file to color by")
     p.add_argument("--transform", choices=["clr", "proportions"],
                    default="clr",
                    help="clr (default) or the raw proportions")
@@ -90,7 +90,7 @@ def parse_args(argv=None):
                    help="Weight each split by its mutations (default) or "
                         "equally")
     p.add_argument("--null", type=int, default=20,
-                   help="Null draws per split for the grey cloud "
+                   help="Null draws per split for the gray cloud "
                         "(default 20; 0 draws none)")
     p.add_argument("--seed", type=int, default=0,
                    help="Seed for the null draws (default 0)")
@@ -156,7 +156,7 @@ def read_groups(handle):
 # --------------------------------------------------------------------------
 
 def clr(counts, pseudo=0.5):
-    """Centred log-ratio of one row of counts.
+    """Centered log-ratio of one row of counts.
 
     Each class against the geometric mean of all of them.  The pseudocount
     keeps a class seen zero times finite; 0.5 is the Jeffreys prior's.
@@ -180,18 +180,18 @@ def transform_rows(order, counts, how):
 
 
 def weighted_pca(np, rows, weights):
-    """(scores, loadings, variance_explained, centre).
+    """(scores, loadings, variance_explained, center).
 
-    Rows are centred on their weighted mean, then scaled by sqrt(weight) so
+    Rows are centered on their weighted mean, then scaled by sqrt(weight) so
     that a split counts in proportion to how well it is measured, and the
-    scaled matrix is decomposed.  Scores are the unscaled centred rows on
+    scaled matrix is decomposed.  Scores are the unscaled centered rows on
     the resulting axes, so a point's position does not depend on its weight.
     """
     X = np.asarray(rows, dtype=float)
     w = np.asarray(weights, dtype=float)
     w = w / w.sum()
-    centre = (w[:, None] * X).sum(0)
-    Xc = X - centre
+    center = (w[:, None] * X).sum(0)
+    Xc = X - center
     _u, s, vt = np.linalg.svd(np.sqrt(w)[:, None] * Xc, full_matrices=False)
     var = s ** 2
     keep = var > var.max() * 1e-12 if var.max() > 0 else var > 0
@@ -201,19 +201,19 @@ def weighted_pca(np, rows, weights):
     for i in range(vt.shape[0]):
         if vt[i][np.argmax(np.abs(vt[i]))] < 0:
             vt[i] = -vt[i]
-    return Xc @ vt.T, vt, var / var.sum(), centre
+    return Xc @ vt.T, vt, var / var.sum(), center
 
 
-def centre_composition(centre, how):
-    """The spectrum whose transform is the data's centre.
+def center_composition(center, how):
+    """The spectrum whose transform is the data's center.
 
-    The centre is a mean of transformed rows, and for clr that is not the
+    The center is a mean of transformed rows, and for clr that is not the
     transform of the mean counts: exp() and close it, which gives the
     weighted geometric mean.  Drawing the null from this, rather than from
     the mean counts, puts the cloud on the origin, where the data's own
-    centre sits, so a split's distance from it means what it looks like.
+    center sits, so a split's distance from it means what it looks like.
     """
-    v = [float(x) for x in centre]
+    v = [float(x) for x in center]
     if how == "clr":
         e = [math.exp(x) for x in v]
     else:
@@ -224,7 +224,7 @@ def centre_composition(centre, how):
     return [x / total for x in e]
 
 
-def null_cloud(np, order, totals, how, draws, seed, loadings, centre):
+def null_cloud(np, order, totals, how, draws, seed, loadings, center):
     """Scores of spectra drawn at each split's own size from one spectrum.
 
     What the figure would look like if the splits differed only by how many
@@ -233,7 +233,7 @@ def null_cloud(np, order, totals, how, draws, seed, loadings, centre):
     if draws <= 0:
         return np.zeros((0, loadings.shape[0]))
     rng = np.random.default_rng(seed)
-    p = np.asarray(centre_composition(centre, how), dtype=float)
+    p = np.asarray(center_composition(center, how), dtype=float)
     p = p / p.sum()
     out = []
     for node in order:
@@ -245,7 +245,7 @@ def null_cloud(np, order, totals, how, draws, seed, loadings, centre):
             out.append(vec)
     if not out:
         return np.zeros((0, loadings.shape[0]))
-    return (np.asarray(out) - centre) @ loadings.T
+    return (np.asarray(out) - center) @ loadings.T
 
 
 def radius(np, points, q=0.95):
@@ -305,7 +305,7 @@ def report(np, classes, order, scores, loadings, var, null, args, totals,
     r95 = radius(np, null)
     d = np.hypot(scores[:, 0], scores[:, 1])
     inside = [order[i] for i in range(len(order)) if d[i] <= r95]
-    print(f"  The grey cloud is {len(null):,} draws at the splits' own "
+    print(f"  The gray cloud is {len(null):,} draws at the splits' own "
           f"sizes from the mean", file=out)
     print(f"  spectrum; 95% of it lies within {r95:.3f} of the origin.",
           file=out)
@@ -360,7 +360,7 @@ def style_axes(ax):
     ax.set_axisbelow(True)
 
 
-def group_colours(groups, order):
+def group_colors(groups, order):
     names = []
     for n in order:
         g = groups.get(n)
@@ -376,10 +376,10 @@ def scores_figure(np, plt, path, order, scores, var, null, totals, groups,
     fig.patch.set_facecolor(SURFACE)
     style_axes(ax)
     if len(null):
-        ax.scatter(null[:, 0], null[:, 1], s=5, color=NULL_GREY,
+        ax.scatter(null[:, 0], null[:, 1], s=5, color=NULL_GRAY,
                    linewidths=0, zorder=1,
                    label="same counts, mean spectrum")
-    names, cmap = group_colours(groups, order)
+    names, cmap = group_colors(groups, order)
     tot = [totals[n] for n in order]
     lo, hi = min(tot), max(tot)
     def size(n):
@@ -393,9 +393,9 @@ def scores_figure(np, plt, path, order, scores, var, null, totals, groups,
         col = cmap.get(g, MUTED)
         ax.scatter(scores[i, 0], scores[i, 1], s=size(totals[node]),
                    color=col, edgecolors=SURFACE, linewidths=0.8, zorder=3,
-                   label=(g or "unlabelled") if (g or "unlabelled")
+                   label=(g or "unlabeled") if (g or "unlabeled")
                    not in drawn else None)
-        drawn.add(g or "unlabelled")
+        drawn.add(g or "unlabeled")
     d = np.hypot(scores[:, 0], scores[:, 1])
     label_outward(ax, order, scores, d, args.label)
     ax.axhline(0, color=AXIS, linewidth=0.8, zorder=2)
@@ -412,7 +412,7 @@ def scores_figure(np, plt, path, order, scores, var, null, totals, groups,
     if leg:
         leg.set_zorder(5)
     fig.text(0.01, 0.015, "point size: mutations in the split    "
-             "grey: what counting noise alone gives",
+             "gray: what counting noise alone gives",
              fontsize=7, color=MUTED)
     fig.tight_layout(rect=(0, 0.03, 1, 1))
     fig.savefig(path, facecolor=SURFACE)
@@ -423,7 +423,7 @@ def label_outward(ax, order, scores, d, want, min_px=26.0):
     """Label the points furthest from the origin, offset away from it.
 
     Two splits close together would otherwise print their names on top of
-    each other, so a candidate within min_px of one already labelled is
+    each other, so a candidate within min_px of one already labeled is
     skipped and the next-furthest tried instead.
     """
     ax.figure.canvas.draw()
@@ -508,10 +508,10 @@ def run(args, out=sys.stdout):
     rows = transform_rows(order, counts, args.transform)
     weights = ([totals[n] for n in order] if args.weight == "mutations"
                else [1.0] * len(order))
-    scores, loadings, var, centre = weighted_pca(np, rows, weights)
+    scores, loadings, var, center = weighted_pca(np, rows, weights)
 
     null = null_cloud(np, order, totals, args.transform,
-                      args.null, args.seed, loadings, centre)
+                      args.null, args.seed, loadings, center)
 
     report(np, classes, order, scores, loadings, var, null, args, totals,
            groups, out)
@@ -570,12 +570,12 @@ def selftest():
                                   weights)
     check(l2[0][np.argmax(np.abs(l2[0]))] > 0, "the largest loading is positive")
 
-    ### Weighting: a heavy outlier pulls the centre toward itself.
+    ### Weighting: a heavy outlier pulls the center toward itself.
     base = [[0.0, 0.0], [0.0, 0.0], [1.0, 1.0]]
     _s, _l, _v, c_even = weighted_pca(np, base, [1, 1, 1])
     _s, _l, _v, c_heavy = weighted_pca(np, base, [1, 1, 50])
     check(c_heavy[0] > c_even[0] > 0,
-          f"a weighted split pulls the centre ({c_even[0]:.2f} -> "
+          f"a weighted split pulls the center ({c_even[0]:.2f} -> "
           f"{c_heavy[0]:.2f})")
 
     ### The null cloud shrinks as the counts grow.
@@ -591,14 +591,14 @@ def selftest():
                                 f"{rs / rb:.1f}x)")
     check(radius(np, big, 0.5) / rb < 0.6,
           f"the cloud sits on the origin, not offset from it "
-          f"(median/p95 {radius(np, big, 0.5) / rb:.2f}, 0.48 when centred, "
+          f"(median/p95 {radius(np, big, 0.5) / rb:.2f}, 0.48 when centered, "
           f"1 when offset)")
     check(len(null_cloud(np, ["a"], {"a": 10}, "clr", 0, 1, load,
                          cen)) == 0, "--null 0 draws nothing")
     check(max(abs(x - y) for x, y in
-              zip(centre_composition(clr([1, 2, 7], 0.0), "clr"),
+              zip(center_composition(clr([1, 2, 7], 0.0), "clr"),
                   [0.1, 0.2, 0.7])) < 1e-9,
-          "centre_composition inverts clr")
+          "center_composition inverts clr")
 
     ### describe_axis reads a loading vector.
     txt = describe_axis(cls, [0.7, -0.6, 0.1])

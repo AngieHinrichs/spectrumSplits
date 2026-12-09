@@ -64,7 +64,7 @@ Some need more:
 - `split_contexts.py`, `split_rates.py` and `gene_hit_contrasts.py --context_genes`
   need numpy.
 - `resistance_spectra.py` needs numpy, and `openpyxl` to read the WHO
-  catalogue's `.xlsx`.
+  catalog's `.xlsx`.
 - `plot_gene_hits.py`, `plot_split_contexts.py`,
   `plot_resistance_spectra.py` and `plot_spectrum_pca.py` draw figures, and
   need matplotlib rather than `bte`.

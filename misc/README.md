@@ -1,4 +1,9 @@
 # Miscellaneous scripts
+
+All of these need `pandas`; `annotate_nodes.py` and
+`process_bootstraps.py` also need `bte`, and `PCA.py` needs
+`scikit-learn`, `numpy` and `matplotlib`.
+
 ## PCA
 ```
 usage: PCA.py [-h] -i INPUT -o OUTPUT [-r RESULTS]
@@ -37,3 +42,20 @@ options:
                         File to save post-processed metadata.
   --fold                Also write the six strand-folded classes (CT|GA and so on) produced by spectrumSplits.py --fold, after the twelve unfolded columns. If the spectrum file has no folded columns, each is computed as the sum of its pair.
 ```
+
+## Make Taxonium config
+```
+usage: make_taxonium_config.py [-h] metadata_file output_file
+
+Process metadata file and generate JSON config.
+
+positional arguments:
+  metadata_file  Path to the input metadata file
+  output_file    Path to save the output JSON config
+
+options:
+  -h, --help     show this help message and exit
+```
+Writes a `colorRamps` block for Taxonium, one ramp per spectrum column of
+`annotate_nodes.py --metadata_output`, each scaled to that column's own
+range across the tree.

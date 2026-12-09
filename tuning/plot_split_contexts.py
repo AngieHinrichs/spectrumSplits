@@ -9,7 +9,7 @@ figures:
                     run (all branches, internal branches only), over the
                     cloud of random non-split clades the ctrl_p null draws
                     from.  Splits in the summary (both nulls, both runs) are
-                    filled and labelled; splits that pass the shuffle but
+                    filled and labeled; splits that pass the shuffle but
                     have too few clades of their size to be judged are
                     crosses; the rest are hollow.  The dashed line is
                     excess 1, the shuffle's expectation.
@@ -26,18 +26,18 @@ figures:
                     --site_min_count mutations): a hotspot, not a context.
 
   PREFIX_heatmap    patterns shared between splits.  Every split tested,
-                    by all-branch excess, against every context.  The colour
+                    by all-branch excess, against every context.  The color
                     is sign(share change) x sqrt(the context's G
                     contribution): a signed deviance, which weighs a shift by
                     the counts behind it, so small noisy splits do not
                     dominate.  Cells contributing less than --min_cell_g
                     (default 3.84, nominal p 0.05 for one degree of
-                    freedom) are drawn neutral, so the colour is the cells
+                    freedom) are drawn neutral, so the color is the cells
                     that clear noise.  Red: more of the class in the split than in
                     its comparator; blue: less.  Summary splits are in bold.
 
 Without --fold the contexts are the 192 forward-strand classes; each folded
-pair of types shares a colour, and the purine-reference type (G>A, A>G, ...)
+pair of types shares a color, and the purine-reference type (G>A, A>G, ...)
 is hatched.
 
 Needs only matplotlib, so it runs outside the bte environment.
@@ -154,10 +154,10 @@ def load(prefix):
 # --------------------------------------------------------------------------
 
 def class_style(ctx_rows):
-    """Per context: (colour, hatched, class label) and the block boundaries.
+    """Per context: (color, hatched, class label) and the block boundaries.
 
     Folded files have 6 classes like CT|GA; forward-strand files 12 types
-    like CT and GA, which share their folded pair's colour, the
+    like CT and GA, which share their folded pair's color, the
     purine-reference one hatched.
     """
     labels = []
@@ -371,7 +371,7 @@ def profiles(plt, data, args, path):
         for x, r, d in zip(xs, ca, d_all):
             if r["context"] in named:
                 up = d >= 0
-                ### A neighbour's label on the same side: lift this one.
+                ### A neighbor's label on the same side: lift this one.
                 lift = 9 if up in last and x - last[up] <= 6 else 0
                 last[up] = x
                 ax.annotate(r["context"], (x, d),
@@ -392,7 +392,7 @@ def profiles(plt, data, args, path):
                      f"{t['ctrl_q_all']} / {t['ctrl_q_internal']}",
                      fontsize=7.5, color=INK, loc="left", pad=3)
         ax.tick_params(axis="y", labelsize=6)
-    ### Class names over the first row's blocks: identity is never colour
+    ### Class names over the first row's blocks: identity is never color
     ### alone.
     starts = [0] + bounds
     ends = bounds + [n]
@@ -413,7 +413,7 @@ def profiles(plt, data, args, path):
     fig.text(0.005, 0.5, "change in the context's share of its class, "
              "split minus comparator", rotation=90, va="center",
              fontsize=7.5, color=INK2)
-    legend = [Patch(color=AXIS, label="bars, coloured by class: all branches"),
+    legend = [Patch(color=AXIS, label="bars, colored by class: all branches"),
               Line2D([], [], marker="o", linestyle="", color=INK,
                      markersize=3, label="dots: internal branches only"),
               Line2D([], [], marker="v", linestyle="", color=INK,
@@ -473,7 +473,7 @@ def heatmap(plt, data, args, path):
     ax.tick_params(length=0)
     for s in ax.spines.values():
         s.set_visible(False)
-    ### Class strip with names: identity is never colour alone.
+    ### Class strip with names: identity is never color alone.
     starts = [0] + bounds
     ends = bounds + [n]
     strip.set_xlim(-0.5, n - 0.5)
@@ -587,7 +587,7 @@ def selftest():
     assert labels == ["CT", "GA"] and bounds == [1]
     assert style[0][0] == style[1][0] == CLASS_COLORS[2]
     assert style[0][1] is False and style[1][1] is True
-    print("ok: share change, signed deviance, and colours: a folded pair "
+    print("ok: share change, signed deviance, and colors: a folded pair "
           "shares one, the purine-reference type hatched")
 
     with tempfile.TemporaryDirectory() as d:

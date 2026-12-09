@@ -14,7 +14,7 @@
 #   their association with drug resistance", 2nd edition, 2023.
 #   Downloadable with genomic coordinates; cite this, not this file.
 #
-# Cross-check with TB-Profiler's database (which tracks the catalogue) before
+# Cross-check with TB-Profiler's database (which tracks the catalog) before
 # relying on the list.
 #
 # NAMES ARE ANNOTATION-DEPENDENT, so a locus is listed by locus tag as well

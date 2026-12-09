@@ -44,7 +44,7 @@ split's extra mutations per tip, mean_S - mean_out, and each class's share
 of it says where any rate difference lies.  The summary's "excess" column
 gives the three largest d_k = mean_S,k - mean_out,k as fractions of the
 outgroup's mean depth, so they add up (over all classes) to the total rate
-change.  "mix" summarises them:
+change.  "mix" summarizes them:
 
   mix = 1 - |sum d_k| / sum |d_k|
 
@@ -1108,7 +1108,7 @@ def write_reading(table, runs, args, clocks, date_info, depth_a, out):
             for t in cats.get(c, [])]
     if movers:
         para("Conclusion: " + ", ".join(
-            f"{t['node']} ({t['clades'] or 'unlabelled'}) is a class-specific "
+            f"{t['node']} ({t['clades'] or 'unlabeled'}) is a class-specific "
             f"{t['reading']}" for t in movers) + ". Take "
             f"{'it' if len(movers) == 1 else 'them'} to step 12 to look for "
             f"the gene.")
@@ -1149,7 +1149,7 @@ def write_reading(table, runs, args, clocks, date_info, depth_a, out):
                  f"{'' if len(near) != 1 else 's'} the class-specific "
                  f"pattern a mutator (or, slower, an antimutator) would "
                  f"make: "
-                 + ", ".join(f"{t['node']} ({t['clades'] or 'unlabelled'})"
+                 + ", ".join(f"{t['node']} ({t['clades'] or 'unlabeled'})"
                              for t in near)
                  + ". They are the ones to recheck on a larger tree.")
     print(file=out)
@@ -1236,7 +1236,7 @@ def write_reading(table, runs, args, clocks, date_info, depth_a, out):
         if c in HEADERS:
             para(HEADERS[c].format(q=args.max_q), "  ")
         for t in cats[c]:
-            head = (f"{t['node']} ({t['clades'] or 'unlabelled'}; "
+            head = (f"{t['node']} ({t['clades'] or 'unlabeled'}; "
                     f"{t['tips']} tips): ")
             print(wrap.fill(head + t["reason"]), file=out)
         print(file=out)
@@ -1259,7 +1259,7 @@ def node_depths(tree):
     return depth
 
 
-def analyse(np, tree, split_ids, args, out, comp=None, dates=None,
+def analyze(np, tree, split_ids, args, out, comp=None, dates=None,
             dates_note=None, date_stats=None):
     final_out = out
     out = io.StringIO()
@@ -1453,7 +1453,7 @@ def selftest():
 
     import io
     buf = io.StringIO()
-    table, runs, _, _ = analyse(np, t, ["node_mut", "node_shift"], A(), buf)
+    table, runs, _, _ = analyze(np, t, ["node_mut", "node_shift"], A(), buf)
     v = {x["node"]: x for x in table}
     check(v["node_mut"]["verdict"] == "faster",
           f"mutator called faster ({v['node_mut']['verdict']}, "
@@ -1579,7 +1579,7 @@ def _selftest_dates(np, check, Args):
     args.fold = False
     import io
     buf = io.StringIO()
-    table, runs, ctl, _ = analyse(np, t, ["node_old", "node_fast"], args,
+    table, runs, ctl, _ = analyze(np, t, ["node_old", "node_fast"], args,
                                   buf, dates=dates)
     v = {x["node"]: x for x in table}
     o, f = v["node_old"], v["node_fast"]
@@ -1672,7 +1672,7 @@ def main(argv=None):
     elif args.date_column:
         print("error: --date_column needs --dates", file=sys.stderr)
         return 2
-    table, runs, controls, cats = analyse(np, tree, split_ids, args,
+    table, runs, controls, cats = analyze(np, tree, split_ids, args,
                                           sys.stdout, comp, dates,
                                           dates_note, st)
     paths = write_outputs(table, runs, controls, cats, args.prefix)

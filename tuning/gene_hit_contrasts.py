@@ -27,7 +27,7 @@ nothing", the hit could have landed on any child of P, so the test asks how
 unusual the real hit child is among its siblings.  A permutation draws, for
 every event independently, a pseudo-hit child from P's children and
 recomputes the pooled statistic.  For a binary parent that is exactly a
-paired sign-flip test; for a polytomy it is its natural generalisation, and
+paired sign-flip test; for a polytomy it is its natural generalization, and
 the size of the polytomy is irrelevant to its validity.
 
 The draw is size-biased.  A mutation is more likely to land on a long branch
@@ -60,8 +60,8 @@ Statistics, per test (one gene and one effect set, plus a pooled ALL row):
                  style weight, so a terminal hit with three mutations moves
                  the estimate far less than an internal hit with three
                  hundred.
-  p_<class>      two-sided permutation p, centred on the permutation mean.
-  omnibus_p      one statistic over all classes: sum of squared centred diffs
+  p_<class>      two-sided permutation p, centered on the permutation mean.
+  omnibus_p      one statistic over all classes: sum of squared centered diffs
                  scaled by the tree-wide class proportions.  Use it to decide
                  whether to look at the per-class columns at all.
   effective_events
@@ -145,7 +145,7 @@ readings, the same events, comparators and controls, counted in
 trinucleotide context classes instead of mutation classes, to ask where
 inside a class a shift falls.  The summary is PREFIX_summary_context.tsv
 (and _internal), and the report ends with each gene's shape p values.  With --fold, the 96
-pyrimidine-centred classes (6 classes x 16 flank pairs); without it, the 192
+pyrimidine-centered classes (6 classes x 16 flank pairs); without it, the 192
 forward-strand classes (12 types x 16), which keep the strands apart as an
 unfolded run does.  Needs numpy.  Every summary column of the class-level
 reading is still written, computed by summing the contexts of
@@ -294,7 +294,7 @@ def parse_args(argv=None):
                         "per scenario and report how often the --context "
                         "tests reach p < 0.05 with no shift, with a whole "
                         "class shifted in proportion, and with one context "
-                        "shifted.  Honours --fold, --permutations and --seed; "
+                        "shifted.  Honors --fold, --permutations and --seed; "
                         "needs numpy, not bte")
     p.add_argument("--calibrate_joint", type=int, default=0, metavar="N",
                    help="Instead of a test on a tree: simulate N small trees "
@@ -302,7 +302,7 @@ def parse_args(argv=None):
                         "(the gene count, and a two-gene set's pooled and "
                         "any-direction tests) reach p < 0.05 with no effect, "
                         "with both genes shifting the same way, and with "
-                        "them shifting opposite ways.  Honours "
+                        "them shifting opposite ways.  Honors "
                         "--permutations and --seed; needs numpy, not bte")
     p.add_argument("--selftest", action="store_true",
                    help="Check subtree bookkeeping, codon effects and the "
@@ -815,7 +815,7 @@ class ContextAccumulator(object):
     """The permutation test of permutation_test(), for context classes
     (96 folded or 192 forward-strand: any multiple of 16).
 
-    Vectorised with numpy and fed one event at a time.  Each event's draws
+    Vectorized with numpy and fed one event at a time.  Each event's draws
     for all permutations are taken at once, and its contribution added to a
     permutations x classes array, so memory does not grow with the number
     of events.  The statistic is the same weighted mean shift: weights depend
@@ -1837,7 +1837,7 @@ def joint_draws(tests, ncat, permutations, nprng, chunk=500):
 
 
 def omnibus(np, D, obs, pbar):
-    """As permutation_test(): centred shifts, per-class and omnibus p, and
+    """As permutation_test(): centered shifts, per-class and omnibus p, and
     the omnibus statistic for every permutation."""
     P = D.shape[0]
     mean = D.mean(axis=0)

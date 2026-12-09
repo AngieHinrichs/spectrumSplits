@@ -40,7 +40,7 @@ mistaken for biology.  This script does the reading:
      a different tree or --max_branch_length.
 
   3. BOOTSTRAP SUPPORT.  With --bootstrap, the fraction of replicates that
-     split the same node or one within --neighbourhood of its number (as in
+     split the same node or one within --neighborhood of its number (as in
      split_confidence.py, whose step 10 ranking this anticipates).
 
   4. THE DEFINING BRANCH.  With --input_tree, the mutations on each split's
@@ -94,7 +94,7 @@ import re
 import sys
 from collections import defaultdict
 
-from split_confidence import parse_splits_log, neighbourhood_support
+from split_confidence import parse_splits_log, neighborhood_support
 
 MUTATION_TYPES = ["AC", "AG", "AT", "CA", "CG", "CT",
                   "GA", "GC", "GT", "TA", "TC", "TG"]
@@ -361,8 +361,8 @@ def build_rows(args, spectra_lines, log_lines, reps=None, tree=None):
                                              classes, args.top_sites)
             support = None
             if reps:
-                support = neighbourhood_support(
-                    reps, node, args.neighbourhood) / len(reps)
+                support = neighborhood_support(
+                    reps, node, args.neighborhood) / len(reps)
             row.update(
                 chi2_residual=total, tvd=tv, tvd_null=floor,
                 tvd_excess=excess,
@@ -412,7 +412,7 @@ def report(classes, rows, args, out):
         print("  one site:  not tested (needs --input_tree)", file=out)
     if have_boot:
         print(f"  weak support: < {args.min_support:.0%} of replicates split "
-              f"within +/-{args.neighbourhood} node numbers", file=out)
+              f"within +/-{args.neighborhood} node numbers", file=out)
     else:
         print("  support:   not tested (needs --bootstrap)", file=out)
     print("  tvd_excess: % of the split's mutations that would have to change "
@@ -548,7 +548,7 @@ def gene_intervals(features, names):
     return out, missing
 
 
-def summarise_branch(rows):
+def summarize_branch(rows):
     """One branch's annotate_site() rows as branch-hit counts.
 
     hits: (gene, mutation, aa_change, nonsynonymous) per site INSIDE a
@@ -570,7 +570,7 @@ def summarise_branch(rows):
     return {"mutations": n, "coding": coding, "nonsyn": nonsyn, "hits": hits}
 
 
-def analyse(branches, gene_ivs, mask, genome_size, count="nonsyn"):
+def analyze(branches, gene_ivs, mask, genome_size, count="nonsyn"):
     """All the numbers the report prints, as a dict."""
     from annotate_sites import merge_intervals
     masked = length([(s, min(e, genome_size)) for s, e in mask
@@ -867,7 +867,7 @@ def parse_args(argv=None):
     p.add_argument("--one_site_loss", type=float, default=0.5)
     p.add_argument("--top_sites", type=int, default=5)
     p.add_argument("--min_support", type=float, default=0.5)
-    p.add_argument("--neighbourhood", type=int, default=10)
+    p.add_argument("--neighborhood", type=int, default=10)
     g = p.add_argument_group(
         "defining branches (needs --input_tree, --annotation, --reference "
         "and --highlight)")
@@ -948,8 +948,8 @@ def main():
         if args.mask else []
     ### By name, as the shell glob over node_N_branch.tsv gave them, so
     ### ties sort the same way every run.
-    branches = {n: summarise_branch(done[n]) for n in sorted(done)}
-    res = analyse(branches, gene_ivs, mask, len(seq), args.count)
+    branches = {n: summarize_branch(done[n]) for n in sorted(done)}
+    res = analyze(branches, gene_ivs, mask, len(seq), args.count)
     write_hits_tsv(res, f"{args.prefix}_hits.tsv")
     hits_report(res, args.highlight, len(names), missing, out)
     print(f"Wrote {args.prefix}.tsv, {args.prefix}_hits.tsv"
@@ -1119,7 +1119,7 @@ def _selftest_branches(check):
                                       {"reca": "recA"})
     check(list(done) == ["node_70"] and skipped == [("node_9", 8)],
           "only interpret splits within --max_branch_length are annotated")
-    b = summarise_branch(done["node_70"])
+    b = summarize_branch(done["node_70"])
     check(b["hits"] == [("recA", "A1G", "M1V", True)] and b["coding"] == 2
           and b["nonsyn"] == 2, f"hit in recA, M1V: {b}")
     check(os.path.exists(os.path.join(d, "node_70_branch.tsv")),
@@ -1149,7 +1149,7 @@ def _selftest_hits(check):
             "4\t\tA4G\tCDS\tCDS\ty\tR2\t+\t2\t1\tATG\tM\tM2V (nonsyn)\t0\tp\t\n",
             "5\t\tA5G\tpromoter\t\t\t\t\t\t\t\t\t\t-5\t\tmutY@-5\n"]
     cols = hdr.rstrip("\n").split("\t")
-    b = summarise_branch([dict(zip(cols, r.rstrip("\n").split("\t")))
+    b = summarize_branch([dict(zip(cols, r.rstrip("\n").split("\t")))
                           for r in rows])
     check(b["mutations"] == 5 and len(b["hits"]) == 3 and b["coding"] == 4
           and b["nonsyn"] == 3, "hits inside the gene only; flank not counted")
@@ -1163,7 +1163,7 @@ def _selftest_hits(check):
                                                  ("mutY", "C251T", "L6L",
                                                   False)]},
                 "node_80": syn_only}
-    res = analyse(branches, gene_ivs, [(51, 100), (901, 1000)], 1000)
+    res = analyze(branches, gene_ivs, [(51, 100), (901, 1000)], 1000)
     check(res["searchable"] == 850 and res["hl_free"] == 150,
           f"mask removed from both: {res['hl_free']}/{res['searchable']}")
     check(abs(res["frac"] - 13 / 24) < 1e-12, "nonsyn fraction pooled")
@@ -1173,7 +1173,7 @@ def _selftest_hits(check):
           "a synonymous-only gene does not recur")
     check([(r["branch"], r["gene"], len(r["hits"])) for r in res["cluster"]]
           == [("node_7", "recA", 2)], "clustering counts nonsyn only")
-    res_all = analyse(branches, gene_ivs, [(51, 100), (901, 1000)], 1000,
+    res_all = analyze(branches, gene_ivs, [(51, 100), (901, 1000)], 1000,
                       "all")
     check(res_all["total"]["hits"] == 6 and res_all["frac"] == 1.0
           and {r["gene"] for r in res_all["recur"]} == {"recA", "mutY"},

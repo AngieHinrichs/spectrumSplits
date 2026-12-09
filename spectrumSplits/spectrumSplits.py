@@ -21,7 +21,7 @@ def folded_label( mutation_type ) :
     A mutation observed as C>T on the reference strand is the same event as
     G>A observed on the other strand.  For a double-stranded genome with no
     strand-asymmetric replication process, the two carry the same information,
-    so they are reported as one class labelled "CT|GA" (pyrimidine reference
+    so they are reported as one class labeled "CT|GA" (pyrimidine reference
     first)."""
     ref, alt = mutation_type[0], mutation_type[1]
     reverse = COMPLEMENT[ref] + COMPLEMENT[alt]
@@ -203,7 +203,7 @@ def write_spectra_to_tsv(spectra_dict, filename, ntips, fold=False):
             normalized_spectrum = normalize_spectrum(spectrum)
             folded_values = []
             if fold :
-                ### Normalised by the same total as the unfolded columns, so a
+                ### Normalized by the same total as the unfolded columns, so a
                 ### folded column always equals the sum of its pair.
                 folded_counts = spectrum_counts( spectrum, fold=True )
                 folded_values = [ count / total_mutations if total_mutations else 0 for count in folded_counts ]

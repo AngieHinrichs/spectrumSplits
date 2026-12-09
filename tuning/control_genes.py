@@ -123,7 +123,7 @@ def cds_loci(features):
 def mostly_overlap(a, b):
     """True if two interval lists share over half of the shorter one.
 
-    Neighbouring bacterial genes often overlap by a few bases, which keeps
+    Neighboring bacterial genes often overlap by a few bases, which keeps
     them both eligible; a gene and a peptide inside it (ORF1ab and nsp12)
     are the same sequence, and cannot be control and target at once.
     """

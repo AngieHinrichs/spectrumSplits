@@ -139,7 +139,7 @@ lldD2
 #
 # Rv2648 and Rv2649 are NOT listed.  They are sometimes described as H37Rv's
 # IS6110 transposase genes, but a product grep of NC_000962.3 does not return
-# them and a CDS listing of their neighbours skips them, so that description
+# them and a CDS listing of their neighbors skips them, so that description
 # does not hold for this annotation.  Do not add them without checking what
 # they actually are.
 Rv1573
@@ -233,7 +233,7 @@ Rv3344c
 # thousand bases of real coding sequence to remove a few hundred artifactual
 # events.  That is usually the right trade for a chi-squared test that assumes
 # independence, but it is a trade, and masking the position alone does not
-# work: the next profile surfaces its neighbour.
+# work: the next profile surfaces its neighbor.
 #
 # Rv1041c and Rv3798 were in this group until a product grep of NC_000962.3
 # turned them up among its 40 transposase/integrase/insertion-element loci.
@@ -286,7 +286,7 @@ mapB
 #
 # One is a mask artifact worth understanding: fadE35/Rv3797 carries a site
 # 12 bp outside the gene, immediately next to Rv3798, which IS masked as a
-# mobile element.  Masking a locus pushes its hotspot into the neighbour --
+# mobile element.  Masking a locus pushes its hotspot into the neighbor --
 # the same non-convergence seen with per-site masking, one scale up.
 # ENABLED in round 3.  The trigger was not chi-squared inflation -- the
 # permutation null had already shown the sites null (max 62.7) only 2.6x the
