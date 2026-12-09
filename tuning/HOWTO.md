@@ -747,15 +747,43 @@ splits sit in one lineage 4 clade.
 
 **An overview figure, optional.** Sixty rows of six proportions are hard to
 hold in the head, so `plot_spectrum_pca.py` puts every split's spectrum in
-one plane:
+one plane. It needs nothing but the search's own output:
 
 ```
+plot_spectrum_pca.py --spectra spectra.tsv --exclude node_1 \
+    --output spectrum_pca
+```
+
+`--exclude node_1` drops the root row, whose residual is the tree minus
+every split and is not a split itself; leave it in and it sits near the
+origin and pulls the centre toward it. Add `--format png` for a figure to
+look at rather than print.
+
+**To colour the points by a grouping**, give `--groups` a `node<TAB>group`
+file naming whatever grouping is worth seeing. **For MTBC** that is the
+majority clade of each split, which `split_composition.py` reports in the
+next step, so either run the figure plain here and come back to it, or run
+step 11 first:
+
+```
+awk -F'\t' 'NR>1 && $8!="" {
+    split($8, a, ","); split(a[1], b, ":"); name = b[1]
+    if      (name ~ /^La/ || name ~ /^lineage[56]/) g = "M. africanum (L5, L6, La)"
+    else if (name ~ /^lineage1/) g = "L1"
+    else if (name ~ /^lineage2/) g = "L2"
+    else if (name ~ /^lineage3/) g = "L3"
+    else if (name ~ /^lineage4/) g = "L4"
+    else                         g = "other"
+    print $1 "\t" g
+}' split_composition.tsv > lineages.tsv
+
 plot_spectrum_pca.py --spectra spectra.tsv --groups lineages.tsv \
     --exclude node_1 --output spectrum_pca
 ```
 
-`--groups` is any `node<TAB>group` file; [SCRIPTS.md](SCRIPTS.md#plot_spectrum_pcapy)
-has the one-liner that builds it for MTBC from `split_composition.tsv`.
+Splits the file does not name are drawn grey as "unlabelled"; on this tree
+that is 5 of the 66.
+
 **Read** the grey cloud first: it is where the splits would land if they
 differed only in how many mutations each has, so a split inside it is not
 resolved from the average whatever else the figure suggests. Then read the
