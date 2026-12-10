@@ -135,5 +135,11 @@ if __name__ == "__main__":
         bootstrap_spectrum_tips = {key: set(values) for key, values in get_spectrum_roots(tree, bootstrap_spectra_data[bootstrap].keys()).items()}
         bootstra_jaccard = max_jaccard_similarity(spectrum_tips, bootstrap_spectrum_tips, bootstrap_jaccard) 
 
+    print('\t'.join(['node', 'support', 'avg_nearest_distance', 'avg_bootstrap_jaccard', 'nearest_split_distances', 'bootstrap_jaccards']))
     for node, prob in supportProps.items():
-        print(node, prob / len(bootstrap_spectra_data.keys()), sum(nearestSplitDistance[node]) / len(nearestSplitDistance[node]), sum(bootstrap_jaccard[node])/len(bootstrap_jaccard[node]), ','.join(map(str, nearestSplitDistance[node])), ','.join(map(str,bootstrap_jaccard[node])))
+        support = prob / len(bootstrap_spectra_data.keys())
+        avg_nearest_distance = sum(nearestSplitDistance[node]) / len(nearestSplitDistance[node])
+        avg_bootstrap_jaccard = sum(bootstrap_jaccard[node])/len(bootstrap_jaccard[node])
+        nearest_split_distances = ','.join(map(str, nearestSplitDistance[node]))
+        bootstrap_jaccards = ','.join(map(str, bootstrap_jaccard[node]))
+        print('\t'.join([node, str(support), str(avg_nearest_distance), str(avg_bootstrap_jaccard), nearest_split_distances, bootstrap_jaccards]))
